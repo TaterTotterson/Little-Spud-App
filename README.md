@@ -85,3 +85,9 @@ Firebase client configuration and Android signing are optional CI secrets. Witho
 - `IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64` for Firebase in the iOS Simulator artifact
 
 Create the Base64 secrets as single-line values, for example: `base64 < google-services.json | tr -d '\n'`. The iOS asset is intended for Simulator testing; signed iPhone/App Store distribution remains an Apple code-signing workflow.
+
+## License and trademarks
+
+This repository does not currently publish a general license. Unless a file states otherwise, its source and assets are not licensed for reuse.
+
+The Tater name and logo are governed by the [Tater Trademark Policy](TRADEMARKS.md).
