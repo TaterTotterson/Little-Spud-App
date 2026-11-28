@@ -37,7 +37,7 @@ final class QRCodeScannerViewController: UIViewController, AVCaptureMetadataOutp
 
     private func configureChrome() {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.text = "Point the camera at the Little Spud QR."
+        statusLabel.text = "Point the camera at the Tater pairing QR code."
         statusLabel.textAlignment = .center
         statusLabel.textColor = .white
         statusLabel.font = .preferredFont(forTextStyle: .body)
@@ -75,12 +75,12 @@ final class QRCodeScannerViewController: UIViewController, AVCaptureMetadataOutp
                     if granted {
                         self?.startScanning()
                     } else {
-                        self?.finish(.failure("Camera access is required to scan Little Spud pairing QR codes."))
+                        self?.finish(.failure("Camera access is required to scan Tater pairing QR codes."))
                     }
                 }
             }
         case .denied, .restricted:
-            finish(.failure("Camera access is disabled for Little Spud. Enable it in iOS Settings to scan pairing QR codes."))
+            finish(.failure("Camera access is disabled for Tater. Enable it in iOS Settings to scan pairing QR codes."))
         @unknown default:
             finish(.failure("Camera access is unavailable."))
         }
@@ -95,14 +95,14 @@ final class QRCodeScannerViewController: UIViewController, AVCaptureMetadataOutp
         do {
             let input = try AVCaptureDeviceInput(device: device)
             guard session.canAddInput(input) else {
-                finish(.failure("Little Spud could not start the camera."))
+                finish(.failure("Tater could not start the camera."))
                 return
             }
             session.addInput(input)
 
             let output = AVCaptureMetadataOutput()
             guard session.canAddOutput(output) else {
-                finish(.failure("Little Spud could not read QR codes from the camera."))
+                finish(.failure("Tater could not read QR codes from the camera."))
                 return
             }
             session.addOutput(output)

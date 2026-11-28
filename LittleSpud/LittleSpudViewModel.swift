@@ -219,7 +219,7 @@ private final class SatChatCameraCapture: NSObject, AVCaptureVideoDataOutputSamp
         defer { session.commitConfiguration() }
         let input = try AVCaptureDeviceInput(device: camera)
         guard session.canAddInput(input) else {
-            throw SpudLinkAPIError.message("Little Spud could not open the Sat Chat camera.")
+            throw SpudLinkAPIError.message("Tater could not open the Sat Chat camera.")
         }
         session.addInput(input)
         let output = AVCaptureVideoDataOutput()
@@ -229,7 +229,7 @@ private final class SatChatCameraCapture: NSObject, AVCaptureVideoDataOutputSamp
         ]
         output.setSampleBufferDelegate(self, queue: frameQueue)
         guard session.canAddOutput(output) else {
-            throw SpudLinkAPIError.message("Little Spud could not start Sat Chat video.")
+            throw SpudLinkAPIError.message("Tater could not start Sat Chat video.")
         }
         session.addOutput(output)
         captureQueue.async { [session] in session.startRunning() }
@@ -312,7 +312,30 @@ final class LittleSpudViewModel: ObservableObject {
     @Published var deviceName = UIDevice.current.name
     @Published var hubUrl = ""
     @Published var syncCode = ""
-    @Published var session: LittleSpudSession?
+    @Published private(set) var pairingPeople: [LittleSpudPersonOption] = []
+    @Published var pairingPersonID = ""
+    @Published private(set) var pairingPeopleLoading = false
+    @Published private(set) var pairingPeopleUnavailable = false
+    private var pairingPeopleTask: Task<Void, Never>?
+    @Published var session: LittleSpudSession? {
+        didSet {
+            guard oldValue?.token != session?.token else { return }
+            taterAppearanceRevision += 1
+            taterThemeAvailable = false
+            taterThemeWritable = false
+            taterThemeSaving = false
+            taterThemeError = ""
+            taterTheme = session.flatMap { UserDefaults.standard.string(forKey: taterThemeCacheKey($0)) }
+                .flatMap(TaterTheme.init(rawValue:)) ?? .tater
+        }
+    }
+    @Published private(set) var taterTheme: TaterTheme = .tater
+    @Published private(set) var taterThemeAvailable = false
+    @Published private(set) var taterThemeSaving = false
+    @Published private(set) var taterThemeError = ""
+    @Published private var taterThemeWritable = false
+    private var taterAppearanceRevision = 0
+    var canChangeTaterTheme: Bool { session?.isDemo == false && taterThemeAvailable && taterThemeWritable }
     @Published var messages: [LittleSpudMessage] = []
     @Published var notifications: [LittleSpudMessage] = []
     @Published var draft = ""
@@ -331,7 +354,7 @@ final class LittleSpudViewModel: ObservableObject {
     @Published var speechStatus = ""
     @Published var hubConnected = false
     @Published var pendingAttachments: [LittleSpudAttachment] = []
-    @Published var notificationUnreadCount = 0
+    var notificationUnreadCount: Int { notifications.lazy.filter(\.notificationUnread).count }
     @Published var homeSnapshot: LittleSpudHomeSnapshot = .empty
     @Published var homeLoading = false
     @Published var homeError = ""
@@ -359,14 +382,12 @@ final class LittleSpudViewModel: ObservableObject {
     @Published private(set) var localMusicQueue: [LittleSpudMusicTrack] = []
     @Published private(set) var localMusicQueueIndex = -1
     @Published private(set) var localMusicContinuationPending = false
-    @Published private(set) var localMusicRadioName = "Little Spud Continuous Radio"
+    @Published private(set) var localMusicRadioName = "Tater Continuous Radio"
     @Published var temperatureUnitPreference: LittleSpudTemperatureUnitPreference = .automatic
     @Published private(set) var temperatureRoomLocationOverrides: [String: LittleSpudTemperatureRoomLocation] = [:]
-    @Published var activeLane: LittleSpudLane = .chat {
+    @Published var activeLane: LittleSpudLane = .home {
         didSet {
-            if activeLane != .music {
-                stopMusicStateSync()
-            }
+            if activeLane != .music { stopMusicStateSync() }
             if activeLane == .notifications {
                 markNotificationsRead()
             } else if activeLane == .home || activeLane == .cameras {
@@ -376,6 +397,8 @@ final class LittleSpudViewModel: ObservableObject {
                 startMusicStateSync()
             } else if activeLane == .satChat {
                 refreshSatChat()
+            } else if activeLane == .settings {
+                refreshPersonSettings()
             }
         }
     }
@@ -599,7 +622,7 @@ final class LittleSpudViewModel: ObservableObject {
             if deviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 deviceName = UIDevice.current.name
             }
-            statusText = "Pair Little Spud with Tater."
+            statusText = "Pair with your Tater instance."
         } else {
             resume()
         }
@@ -608,6 +631,7 @@ final class LittleSpudViewModel: ObservableObject {
     func resume() {
         guard session != nil else { return }
         endBackgroundGracePeriod()
+        if isViewingNotifications { markNotificationsRead() }
         if isDemoMode {
             hubConnected = true
             if activeLane == .home || activeLane == .cameras {
@@ -628,7 +652,10 @@ final class LittleSpudViewModel: ObservableObject {
         }
         syncRemotePushRegistrationIfPossible()
         Task { [weak self] in
-            await self?.refreshFromHub(showStatus: false)
+            guard let self else { return }
+            async let appearance: Void = syncTaterAppearance()
+            await refreshFromHub(showStatus: false)
+            await appearance
         }
     }
 
@@ -649,7 +676,7 @@ final class LittleSpudViewModel: ObservableObject {
     }
 
     func pair() {
-        guard !isPairing else { return }
+        guard !isPairing, !syncCode.isEmpty, !userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         isPairing = true
         statusText = "Pairing with Tater..."
         statusKind = ""
@@ -660,17 +687,18 @@ final class LittleSpudViewModel: ObservableObject {
             do {
                 let paired = try await api.pair(
                     userName: userName,
-                    deviceName: deviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Little Spud" : deviceName,
+                    deviceName: deviceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Tater" : deviceName,
                     hubUrlInput: hubUrl,
-                    syncInput: syncCode
+                    syncInput: syncCode,
+                    personID: pairingPersonID
                 )
                 session = paired
                 hubConnected = true
                 userName = paired.userName
                 deviceName = paired.deviceName
                 hubUrl = paired.hubUrl
-                syncCode = ""
-                statusText = "Connected. Little Spud is ready."
+                clearPairingSetup()
+                statusText = "Connected. Tater is ready."
                 statusKind = "ok"
                 remotePushRegistrationUnsupported = false
                 saveSession()
@@ -688,22 +716,54 @@ final class LittleSpudViewModel: ObservableObject {
     }
 
     func applyScannedCode(_ value: String) {
+        guard session == nil, !isPairing else { return }
         let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             statusText = "QR scan did not return a pairing payload."
             statusKind = "error"
             return
         }
+        clearPairingSetup()
         syncCode = clean
-        statusText = "QR scanned. Connecting..."
+        statusText = ""
         statusKind = ""
-        pair()
+        pairingPeopleLoading = true
+        pairingPeopleTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let people = try await api.fetchPairingPeople(syncInput: clean)
+                try Task.checkCancellation()
+                pairingPeople = people
+                pairingPeopleLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                pairingPeopleLoading = false
+                pairingPeopleUnavailable = true
+            }
+        }
+    }
+
+    func cancelPairingSetup() {
+        guard !isPairing else { return }
+        clearPairingSetup()
+        statusText = ""
+        statusKind = ""
+    }
+
+    private func clearPairingSetup() {
+        pairingPeopleTask?.cancel()
+        pairingPeopleTask = nil
+        syncCode = ""
+        pairingPeople = []
+        pairingPersonID = ""
+        pairingPeopleLoading = false
+        pairingPeopleUnavailable = false
     }
 
     func startDemoMode() {
         let typedUser = userName.trimmingCharacters(in: .whitespacesAndNewlines)
         let typedDevice = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanUser = typedUser.isEmpty ? "Little Spud User" : typedUser
+        let cleanUser = typedUser.isEmpty ? "Tater User" : typedUser
         let cleanDevice = typedDevice.isEmpty ? "Preview iPhone" : typedDevice
         let now = Date()
         pauseForegroundWork()
@@ -727,13 +787,13 @@ final class LittleSpudViewModel: ObservableObject {
         hubUrl = demoHubUrl
         syncCode = ""
         hubConnected = true
-        statusText = "Little Spud preview is ready."
+        statusText = "Tater preview is ready."
         statusKind = "ok"
         messages = [
             LittleSpudMessage(
                 id: "demo-welcome",
                 role: .assistant,
-                content: "Little Spud preview is ready. Ask for a sample image, a notification, or a quick Tater reply. Set up your own Tater at https://taterassistant.com.",
+                content: "Tater preview is ready. Ask for a sample image, a notification, or a quick Tater reply. Set up your own Tater at https://taterassistant.com.",
                 createdAt: now,
                 kind: nil
             )
@@ -919,7 +979,7 @@ final class LittleSpudViewModel: ObservableObject {
         if text.localizedCaseInsensitiveContains("notification") {
             appendHubNotification(HubNotification(
                 id: "demo-notification-\(UUID().uuidString)",
-                title: "Little Spud Preview",
+                title: "Tater Preview",
                 message: "This is a local preview notification. Set up your own Tater at taterassistant.com.",
                 createdAt: Date(),
                 priority: "normal"
@@ -940,20 +1000,20 @@ final class LittleSpudViewModel: ObservableObject {
             return "Drawing a small demo image for you..."
         }
         if lower.contains("notification") {
-            return "Queuing a local Little Spud notification..."
+            return "Queuing a local Tater notification..."
         }
         return "Checking the demo Tater shelf..."
     }
 
     private func demoChatResponse(for text: String, attachments inputAttachments: [LittleSpudAttachment]) -> SpudLinkChatResponse {
         let lower = text.lowercased()
-        var content = "Tater preview is awake. This local preview shows how Little Spud feels before you pair it with your own Tater. Set up Tater at https://taterassistant.com."
+        var content = "Tater preview is awake. This local preview shows how the app works before you pair it with your own Tater. Set up Tater at https://taterassistant.com."
         var attachments: [LittleSpudAttachment] = []
 
         if !inputAttachments.isEmpty {
             content = "I received the attached image. Once paired with your own Tater, Hydra can pass it to vision tools when you ask about it."
         } else if lower.contains("image") || lower.contains("photo") || lower.contains("media") || lower.contains("show") {
-            content = "Here is a local sample image attachment. Once you pair Little Spud, images, audio, and video can come from your own Tater. Setup info is at https://taterassistant.com."
+            content = "Here is a local sample image attachment. Once paired, images, audio, and video can come from your own Tater. Setup info is at https://taterassistant.com."
             attachments.append(LittleSpudAttachment(
                 id: "demo-image-\(UUID().uuidString)",
                 name: "little-spud-demo.png",
@@ -963,7 +1023,7 @@ final class LittleSpudViewModel: ObservableObject {
                 dataUrl: demoImageDataURL()
             ))
         } else if lower.contains("notification") {
-            content = "I queued a local preview notification. With your own Tater, Little Spud pulls notifications from your private Tater queue when the app is awake or resumes."
+            content = "I queued a local preview notification. Once paired, the app pulls notifications from your private Tater queue when the app is awake or resumes."
         } else if lower.contains("voice") || lower.contains("mic") {
             content = "Voice mode connects to your paired Tater speech endpoint. This preview keeps everything local until you set up your own Tater at https://taterassistant.com."
         }
@@ -1052,7 +1112,7 @@ final class LittleSpudViewModel: ObservableObject {
                 .font: UIFont.systemFont(ofSize: 18, weight: .semibold),
                 .foregroundColor: UIColor(red: 1.0, green: 0.66, blue: 0.25, alpha: 1)
             ]
-            NSString(string: "Little Spud Preview").draw(in: CGRect(x: 0, y: 226, width: size.width, height: 42), withAttributes: centered(titleAttrs))
+            NSString(string: "Tater Preview").draw(in: CGRect(x: 0, y: 226, width: size.width, height: 42), withAttributes: centered(titleAttrs))
             NSString(string: "Set up Tater at taterassistant.com").draw(in: CGRect(x: 0, y: 266, width: size.width, height: 28), withAttributes: centered(subtitleAttrs))
         }
         return "data:image/png;base64,\(data.base64EncodedString())"
@@ -1479,7 +1539,7 @@ final class LittleSpudViewModel: ObservableObject {
             defer { self.personLinkLoading = false }
             do {
                 self.personSettings = try await self.api.saveLinkedPerson(session: currentSession, personID: personID)
-                self.statusText = "Little Spud is linked to \(self.personSettings.linkedPersonName)."
+                self.statusText = "Tater is linked to \(self.personSettings.linkedPersonName)."
             } catch { self.personLinkError = error.localizedDescription }
         }
     }
@@ -1940,7 +2000,7 @@ final class LittleSpudViewModel: ObservableObject {
             localMusicQueue = []
             localMusicQueueIndex = -1
             localMusicQueueSessionID = ""
-            localMusicRadioName = "Little Spud Continuous Radio"
+            localMusicRadioName = "Tater Continuous Radio"
         }
         if deactivateSession {
             deactivateAudioSessionIfIdle()
@@ -1959,7 +2019,7 @@ final class LittleSpudViewModel: ObservableObject {
             ? -1
             : max(0, min(index, tracks.count - 1))
         localMusicQueueSessionID = UUID().uuidString
-        localMusicRadioName = "Little Spud Continuous Radio"
+        localMusicRadioName = "Tater Continuous Radio"
     }
 
     private func reportLocalMusicStarted(
@@ -2231,7 +2291,7 @@ final class LittleSpudViewModel: ObservableObject {
         let duration = max(0, track.durationSeconds)
         let elapsed = localMusicPlayer?.currentTime().seconds ?? 0
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: track.title.isEmpty ? "Little Spud" : track.title,
+            MPMediaItemPropertyTitle: track.title.isEmpty ? "Tater" : track.title,
             MPMediaItemPropertyArtist: track.displayArtist.isEmpty ? musicProviderLabel : track.displayArtist,
             MPMediaItemPropertyAlbumTitle: track.album,
             MPMediaItemPropertyPlaybackDuration: duration,
@@ -2331,10 +2391,75 @@ final class LittleSpudViewModel: ObservableObject {
         return URL(string: value, relativeTo: base)?.absoluteURL
     }
 
-    func refreshHome(force: Bool = false) {
+    func refreshHomeWhileVisible() {
+        guard activeLane == .home, !isDemoMode, homeControlsInFlight.isEmpty else { return }
+        refreshHome(quiet: true)
+    }
+
+    func serverSettings(
+        path: String = "",
+        query: [String: String] = [:],
+        action: [String: Any]? = nil,
+        sample: (Data, String)? = nil
+    ) async throws -> [String: Any] {
+        guard let session, !session.isDemo else {
+            throw SpudLinkAPIError.message("Pair with your Tater to manage server settings.")
+        }
+        return try await api.serverSettings(session: session, path: path, query: query, action: action, sample: sample)
+    }
+
+    private func taterThemeCacheKey(_ session: LittleSpudSession) -> String {
+        "little-spud-ios:theme:\(session.pairedAt.timeIntervalSince1970)"
+    }
+
+    func syncTaterAppearance() async {
+        guard let snapshot = session, !snapshot.isDemo, !taterThemeSaving else { return }
+        let revision = taterAppearanceRevision
+        guard let data = try? await api.serverSettings(session: snapshot, path: ""),
+              !Task.isCancelled, session?.token == snapshot.token, revision == taterAppearanceRevision else { return }
+        let theme = (data["webui_theme"] as? String).flatMap(TaterTheme.init(rawValue:))
+        taterThemeAvailable = theme != nil
+        taterThemeWritable = data["can_manage"] as? Bool == true
+        if let theme, theme != taterTheme {
+            taterTheme = theme
+            UserDefaults.standard.set(theme.rawValue, forKey: taterThemeCacheKey(snapshot))
+        }
+    }
+
+    func changeTaterTheme(_ theme: TaterTheme) async {
+        guard theme != taterTheme, canChangeTaterTheme, !taterThemeSaving, let snapshot = session else { return }
+        taterAppearanceRevision += 1
+        taterThemeSaving = true
+        taterThemeError = ""
+        defer { if session?.token == snapshot.token { taterThemeSaving = false } }
+        do {
+            let result = try await api.serverSettings(session: snapshot, path: "/action", action: ["action": "theme", "target": theme.rawValue])
+            guard session?.token == snapshot.token else { return }
+            guard let confirmed = (result["webui_theme"] as? String).flatMap(TaterTheme.init(rawValue:)) else {
+                throw SpudLinkAPIError.message("Tater did not confirm the theme change.")
+            }
+            taterTheme = confirmed
+            UserDefaults.standard.set(confirmed.rawValue, forKey: taterThemeCacheKey(snapshot))
+        } catch {
+            if session?.token == snapshot.token { taterThemeError = error.localizedDescription }
+        }
+    }
+
+    func serverVoicePreview(id: String) async throws -> Data {
+        guard let session, !session.isDemo else {
+            throw SpudLinkAPIError.message("Pair with your Tater to preview a saved voice sample.")
+        }
+        return try await api.serverVoicePreview(session: session, id: id)
+    }
+
+    func refreshHome(force: Bool = false, quiet: Bool = false) {
         guard let currentSession = session else { return }
         if currentSession.isDemo {
-            homeSnapshot = demoHomeSnapshot()
+            if homeSnapshot.rooms.isEmpty {
+                homeSnapshot = demoHomeSnapshot()
+            } else if force {
+                homeSnapshot.generatedAt = Date()
+            }
             homeError = ""
             homeLoading = false
             return
@@ -2342,7 +2467,7 @@ final class LittleSpudViewModel: ObservableObject {
         if homeTask != nil {
             return
         }
-        homeLoading = true
+        homeLoading = !quiet || homeSnapshot.rooms.isEmpty
         if force {
             homeError = ""
         }
@@ -2355,13 +2480,14 @@ final class LittleSpudViewModel: ObservableObject {
             do {
                 let snapshot = try await api.fetchHome(session: currentSession, refresh: force)
                 guard !Task.isCancelled else { return }
+                guard homeControlsInFlight.isEmpty, snapshot.generatedAt >= homeSnapshot.generatedAt else { return }
                 homeSnapshot = snapshot
                 pruneHomeCameraCache(for: snapshot)
                 homeError = ""
             } catch {
                 guard !Task.isCancelled else { return }
                 if (error as? SpudLinkAPIError)?.statusCode == 404 {
-                    homeError = "Update Tater to use Little Spud Home controls."
+                    homeError = "Update your Tater instance to use Home controls."
                 } else {
                     homeError = error.localizedDescription
                 }
@@ -2380,7 +2506,8 @@ final class LittleSpudViewModel: ObservableObject {
         action: String,
         value: Double? = nil,
         mode: String? = nil,
-        temperatureUnit: String? = nil
+        temperatureUnit: String? = nil,
+        rgbColor: LittleSpudLightColor? = nil
     ) {
         guard let currentSession = session else { return }
         guard category.supports(action) else {
@@ -2396,7 +2523,8 @@ final class LittleSpudViewModel: ObservableObject {
                 action: action,
                 value: value,
                 mode: mode,
-                temperatureUnit: temperatureUnit
+                temperatureUnit: temperatureUnit,
+                rgbColor: rgbColor
             )
             return
         }
@@ -2409,15 +2537,17 @@ final class LittleSpudViewModel: ObservableObject {
                 self.homeControlsInFlight.remove(controlKey)
             }
             do {
-                let snapshot = try await api.controlHomeCategory(
+                var snapshot = try await api.controlHomeCategory(
                     session: currentSession,
                     roomID: roomID,
                     categoryID: category.id,
                     action: action,
                     value: value,
                     mode: mode,
-                    temperatureUnit: temperatureUnit
+                    temperatureUnit: temperatureUnit,
+                    rgbColor: rgbColor
                 )
+                snapshot.brief = snapshot.brief ?? homeSnapshot.brief
                 homeSnapshot = snapshot
                 pruneHomeCameraCache(for: snapshot)
                 HapticManager.shared.play("messageComplete")
@@ -2459,8 +2589,9 @@ final class LittleSpudViewModel: ObservableObject {
                     categories: [
                         LittleSpudHomeCategory(
                             id: "light", name: "Lights", count: 2, state: "on", summary: "2 of 2 on",
-                            controlType: "light", availableActions: ["turn_on", "turn_off", "set_brightness"],
-                            controllable: true, readOnly: false, supportsBrightness: true, brightness: 68
+                            controlType: "light", availableActions: ["turn_on", "turn_off", "set_brightness", "set_color", "set_color_temperature"],
+                            controllable: true, readOnly: false, supportsBrightness: true, brightness: 68,
+                            colorLightCount: 1, whiteLightCount: 2, colorTempKelvin: 3000
                         ),
                         LittleSpudHomeCategory(
                             id: "fan", name: "Fans", count: 1, state: "on", summary: "On",
@@ -2514,10 +2645,10 @@ final class LittleSpudViewModel: ObservableObject {
                     id: "garage",
                     name: "Garage",
                     deviceCount: 3,
-                    summary: ["Garage Door closed"],
+                    summary: ["Garage door open"],
                     categories: [
                         LittleSpudHomeCategory(
-                            id: "garage_door", name: "Garage Doors", count: 1, state: "closed", summary: "Closed",
+                            id: "garage_door", name: "Garage Doors", count: 1, state: "open", summary: "Open",
                             controlType: "cover", availableActions: ["open", "close"],
                             controllable: true, readOnly: false, supportsBrightness: false, brightness: nil
                         ),
@@ -2534,7 +2665,15 @@ final class LittleSpudViewModel: ObservableObject {
                     ]
                 )
             ],
-            generatedAt: Date()
+            generatedAt: Date(),
+            brief: LittleSpudHomeBrief(
+                text: "It’s clear and 63°F outside, with rain likely after 4 PM. The porch camera caught a delivery this morning.",
+                updatedAt: Date().addingTimeInterval(-8 * 60),
+                sections: [
+                    .init(id: "environment", title: "Weather", text: "Clear through early afternoon, then light rain."),
+                    .init(id: "awareness", title: "Awareness", text: "A porch delivery at 8:42 AM; the driveway has been quiet.")
+                ]
+            )
         )
     }
 
@@ -2567,8 +2706,8 @@ final class LittleSpudViewModel: ObservableObject {
             LittleSpudMusicTrack(
                 id: "demo:morning-sun",
                 title: "Morning Sun",
-                artist: "Little Spud Radio",
-                albumArtist: "Little Spud Radio",
+                artist: "Tater Radio",
+                albumArtist: "Tater Radio",
                 album: "Wake Up",
                 genre: "Chill",
                 durationSeconds: 194,
@@ -2605,7 +2744,7 @@ final class LittleSpudViewModel: ObservableObject {
                 ? "Tater blended your AI picks with the artists, albums, and genres you play."
                 : "",
             trackCount: allTracks.count,
-            artists: ["Bob Marley & The Wailers", "Little Spud Radio", "Miles Davis"],
+            artists: ["Bob Marley & The Wailers", "Tater Radio", "Miles Davis"],
             albums: ["Exodus", "Kind of Blue", "Wake Up"],
             genres: ["Chill", "Jazz", "Reggae"],
             recommendations: [
@@ -2654,7 +2793,8 @@ final class LittleSpudViewModel: ObservableObject {
         action: String,
         value: Double?,
         mode: String?,
-        temperatureUnit: String?
+        temperatureUnit: String?,
+        rgbColor: LittleSpudLightColor?
     ) {
         guard let roomIndex = homeSnapshot.rooms.firstIndex(where: { $0.id == roomID }),
               let categoryIndex = homeSnapshot.rooms[roomIndex].categories.firstIndex(where: { $0.id == categoryID })
@@ -2664,17 +2804,38 @@ final class LittleSpudViewModel: ObservableObject {
         switch action {
         case "turn_on":
             category.state = "on"
+            category.onCount = category.count
             category.summary = category.count == 1 ? "On" : "\(category.count) of \(category.count) on"
         case "turn_off":
             category.state = "off"
+            category.onCount = 0
             category.summary = category.count == 1 ? "Off" : "0 of \(category.count) on"
         case "set_brightness":
             let brightness = max(0, min(100, value ?? category.brightness ?? 50))
             category.brightness = brightness
             category.state = brightness > 0 ? "on" : "off"
+            category.onCount = brightness > 0 ? category.count : 0
             category.summary = category.count == 1
                 ? (brightness > 0 ? "On" : "Off")
                 : "\(brightness > 0 ? category.count : 0) of \(category.count) on"
+        case "set_color", "set_color_temperature":
+            let compatibleCount: Int
+            if action == "set_color" {
+                guard let rgbColor else { return }
+                category.rgbColor = rgbColor
+                category.colorTempKelvin = nil
+                compatibleCount = category.colorLightCount
+            } else {
+                guard let value else { return }
+                category.rgbColor = nil
+                category.colorTempKelvin = Int(value.rounded())
+                compatibleCount = category.whiteLightCount
+            }
+            let priorOn = category.onCount ?? (category.state == "on" ? category.count : 0)
+            let onCount = max(priorOn, compatibleCount)
+            category.onCount = onCount
+            category.state = onCount == category.count ? "on" : "mixed"
+            category.summary = category.count == 1 ? "On" : "\(onCount) of \(category.count) on"
         case "set_temperature":
             let minimum = category.minimumTemperature ?? (category.temperatureUnit == "C" ? 7 : 45)
             let maximum = category.maximumTemperature ?? (category.temperatureUnit == "C" ? 32 : 90)
@@ -2755,13 +2916,19 @@ final class LittleSpudViewModel: ObservableObject {
         }
     }
 
+    private var isViewingNotifications: Bool {
+        activeLane == .notifications && UIApplication.shared.applicationState == .active
+    }
+
     func markNotificationsRead() {
-        notificationUnreadCount = 0
+        guard notifications.contains(where: \.notificationUnread) else { return }
+        notifications = LittleSpudNotificationInbox.markingRead(notifications)
+        saveNotifications()
     }
 
     func toggleVoiceInput() {
         guard session != nil else {
-            statusText = "Pair Little Spud before using voice input."
+            statusText = "Pair with your Tater instance before using voice input."
             statusKind = "error"
             return
         }
@@ -2800,7 +2967,7 @@ final class LittleSpudViewModel: ObservableObject {
                 requestRemoteNotifications()
                 syncRemotePushRegistrationIfPossible(force: true)
                 LocalNotificationManager.shared.deliver(NativeNotificationPayload(
-                    title: "Little Spud",
+                    title: "Tater",
                     body: "Device notifications enabled.",
                     tag: "little-spud-notifications-enabled",
                     url: nil
@@ -2853,6 +3020,7 @@ final class LittleSpudViewModel: ObservableObject {
         _ = LittleSpudShared.consumeResolvedNotifications()
         clearLocalMessages()
         session = nil
+        activeLane = .home
         hubConnected = false
         hubUrl = ""
         syncCode = ""
@@ -2870,7 +3038,7 @@ final class LittleSpudViewModel: ObservableObject {
         musicQuery = ""
         selectedMusicTargetIDs = []
         musicProgressSeconds = 0
-        statusText = "Little Spud forgot this pairing."
+        statusText = "Tater forgot this pairing."
         statusKind = ""
 
         guard let currentSession, !currentSession.isDemo else { return }
@@ -3062,12 +3230,11 @@ final class LittleSpudViewModel: ObservableObject {
             let before = notifications.count
             notifications.removeAll { message in
                 if let eventID = message.awarenessEventID {
-                    return !result.activeEventIDs.contains(eventID)
+                    return eventIDs.contains(eventID) && !result.activeEventIDs.contains(eventID)
                 }
                 return result.missingNotificationIDs.contains(message.id)
             }
             guard notifications.count != before else { return }
-            notificationUnreadCount = min(notificationUnreadCount, notifications.count)
             saveNotifications()
         } catch {
             // Older Tater versions do not provide reconciliation. Keep local cards
@@ -3169,7 +3336,11 @@ final class LittleSpudViewModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 guard !Task.isCancelled else { return }
-                await self?.refreshFromHub(showStatus: false)
+                if let self {
+                    async let appearance: Void = self.syncTaterAppearance()
+                    await self.refreshFromHub(showStatus: false)
+                    await appearance
+                }
             }
         }
     }
@@ -3965,15 +4136,7 @@ final class LittleSpudViewModel: ObservableObject {
     }
 
     private func sortAndLimitNotifications() {
-        notifications.sort {
-            if $0.createdAt == $1.createdAt {
-                return $0.id < $1.id
-            }
-            return $0.createdAt < $1.createdAt
-        }
-        if notifications.count > 120 {
-            notifications = Array(notifications.suffix(120))
-        }
+        notifications = LittleSpudNotificationInbox.retainingRecent(notifications)
     }
 
     private func messageSortRank(_ message: LittleSpudMessage) -> Int {
@@ -4090,23 +4253,17 @@ final class LittleSpudViewModel: ObservableObject {
             notificationBody: message.notificationBody,
             notificationPriority: message.notificationPriority,
             notificationSource: message.notificationSource,
-            notificationSourceEventID: message.notificationSourceEventID
+            notificationSourceEventID: message.notificationSourceEventID,
+            notificationUnread: markUnread && !isViewingNotifications
         )
         guard mergeStoredNotificationMessage(normalized) else { return }
-        sortAndLimitNotifications()
         saveNotifications()
-        if markUnread && activeLane != .notifications {
-            notificationUnreadCount += 1
-        }
     }
 
     @discardableResult
     private func mergeStoredNotificationMessage(_ message: LittleSpudMessage) -> Bool {
-        let exists = notifications.contains { existing in
-            existing.id == message.id || (existing.kind == "notification" && existing.content == message.content)
-        }
-        guard !exists else { return false }
-        notifications.append(message)
+        guard let retained = LittleSpudNotificationInbox.admitting(message, into: notifications) else { return false }
+        notifications = retained
         return true
     }
 
@@ -4183,7 +4340,6 @@ final class LittleSpudViewModel: ObservableObject {
     }
 
     private func saveNotifications() {
-        notifications = Array(notifications.suffix(120))
         guard let data = try? JSONEncoder.littleSpud.encode(notifications), let url = notificationsStoreURL() else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -4203,7 +4359,6 @@ final class LittleSpudViewModel: ObservableObject {
             changed = mergeStoredNotificationMessage(message) || changed
         }
         if changed {
-            sortAndLimitNotifications()
             saveNotifications()
         }
         saveMessages()
@@ -4215,8 +4370,6 @@ final class LittleSpudViewModel: ObservableObject {
         pendingAttachments = []
         draft = ""
         completedMessageId = nil
-        notificationUnreadCount = 0
-        activeLane = .chat
         homeSnapshot = .empty
         homeLoading = false
         homeError = ""

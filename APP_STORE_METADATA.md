@@ -1,8 +1,8 @@
-# Little Spud App Store Metadata Draft
+# Tater Assistant App Store Metadata Draft
 
 ## App Information
 
-- Name: Little Spud
+- Name: Tater Assistant
 - Subtitle: Pocket companion for Tater
 - Bundle ID: `com.tatertotterson.littlespud.ios`
 - SKU: `little-spud-ios`
@@ -13,11 +13,11 @@
 
 ## Description
 
-Little Spud is a native companion app for Tater, the local-first assistant platform.
+Tater Assistant is the native mobile companion for your self-hosted Tater.
 
-Pair Little Spud with your own Tater instance, then chat from your iPhone or iPad, receive device notifications, use voice input, hear TTS replies, join Sat Chats, and view connected cameras.
+Pair the app with your Tater instance, then chat from your iPhone or iPad, receive device notifications, use voice input, hear TTS replies, join Sat Chats, and view connected cameras.
 
-Little Spud is designed for people who run their own Tater. It does not require a hosted account, does not use Apple Push Notification service, and does not route your assistant messages through a Little Spud cloud service. When paired, the app talks directly to the Tater URLs you configure, including local LAN addresses and your own away-from-home route such as a private VPN, tunnel, or Tater Tunnel.
+The app does not require a hosted account. It connects directly to the Tater URLs you configure, including a local address and your own away-from-home route. Apple Push Notification service delivers wake-up alerts; the app fetches the notification content from your paired Tater.
 
 Features:
 
@@ -32,7 +32,7 @@ Features:
 - Switch between Home/LAN and Away/Tater Tunnel routes.
 - Preview the app with built-in local demo mode before pairing.
 
-Little Spud works best with a current Tater install that has SpudLink enabled. Project information and setup guidance are available at https://taterassistant.com.
+The app works best with a current Tater install that has SpudLink enabled. Project information and setup guidance are available at https://taterassistant.com.
 
 ## Promotional Text
 
@@ -44,7 +44,13 @@ Tater,Little Spud,local AI,self hosted,assistant,voice,automation,smart home,cha
 
 ## What's New
 
-Adds audio and video Sat Chat plus live camera and doorbell viewing. This update also improves notification media loading and removes Awareness alerts that no longer exist.
+Little Spud is now Tater Assistant, with a new robot icon and a redesigned interface. Your existing pairing carries over.
+
+• Start on Home for your daily brief, live updates, and direct room controls.
+• Browse music with a refreshed player and library, and see camera previews as they load.
+• Open notification photos and clips full screen, with pinch-to-zoom and panning.
+• Scan a QR code to pair and optionally link to a person in Tater.
+• Follow Tater’s shared theme. With Manage Settings access, you can manage models, voice samples, and satellites from the app.
 
 ## Support URL
 
@@ -62,7 +68,7 @@ Use the contents of `APP_REVIEW_NOTES.md`.
 
 ## Privacy Answers Draft
 
-Little Spud does not use third-party analytics or advertising tracking.
+Tater Assistant does not use third-party analytics or advertising tracking.
 
 Data stays on the user's device or is sent directly to the user's configured Tater instance:
 
@@ -70,15 +76,15 @@ Data stays on the user's device or is sent directly to the user's configured Tat
 - Audio data: microphone audio is sent to the user's paired Tater instance only while voice input is active.
 - Photos/media: selected media may be sent to the user's paired Tater instance only when the user chooses to attach or request media handling.
 - Identifiers: the app stores a local pairing token for the user's Tater instance in the iOS Keychain.
-- Diagnostics: no Little Spud cloud diagnostics or analytics are collected by this app.
+- Diagnostics: the app does not collect cloud diagnostics or analytics.
 
 ## ATS / Network Note
 
-Little Spud intentionally allows local and user-configured network connections because Tater is self-hosted. Users may pair with local HTTP LAN addresses, private VPN routes, private tunnel routes, or Tater Tunnel addresses. Away-from-home public routes should use HTTPS where the user's setup supports it.
+The app intentionally allows local and user-configured network connections because Tater is self-hosted. Users may pair with local HTTP LAN addresses, private VPN routes, private tunnel routes, or Tater Tunnel addresses. Away-from-home public routes should use HTTPS where the user's setup supports it.
 
 ## Screenshot Checklist
 
-- iPhone pairing screen with Little Spud mascot.
+- iPhone pairing screen with the Tater app name.
 - iPhone demo chat showing tool-progress message and final reply.
 - iPhone media response in chat.
 - iPhone voice/TTS controls visible.

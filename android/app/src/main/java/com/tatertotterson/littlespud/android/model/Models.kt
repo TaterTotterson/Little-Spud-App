@@ -22,7 +22,7 @@ enum class ConnectionRoute(val wireName: String) {
     }
 }
 
-enum class LittleSpudLane { NOTIFICATIONS, CHAT, HOME, MUSIC, SAT_CHAT, CAMERAS }
+enum class LittleSpudLane { NOTIFICATIONS, CHAT, HOME, MUSIC, SAT_CHAT, CAMERAS, SETTINGS }
 
 data class SatChatParticipant(
     val id: String,
@@ -187,6 +187,7 @@ data class LittleSpudMessage(
     val notificationPriority: String? = null,
     val notificationSource: String? = null,
     val notificationSourceEventId: String? = null,
+    val notificationUnread: Boolean = false,
 ) {
     val notificationDisplayBody: String
         get() = notificationBodyParts().first
@@ -239,6 +240,7 @@ data class LittleSpudMessage(
         put("notificationPriority", notificationPriority ?: JSONObject.NULL)
         put("notificationSource", notificationSource ?: JSONObject.NULL)
         put("notificationSourceEventId", notificationSourceEventId ?: JSONObject.NULL)
+        if (notificationUnread) put("notificationUnread", true)
     }
 
     companion object {
@@ -256,6 +258,7 @@ data class LittleSpudMessage(
                 notificationPriority = json.nullableString("notificationPriority"),
                 notificationSource = json.nullableString("notificationSource"),
                 notificationSourceEventId = json.nullableString("notificationSourceEventId"),
+                notificationUnread = json.optBoolean("notificationUnread"),
             )
         }
     }
@@ -311,7 +314,18 @@ data class HubNotification(
     }
 }
 
-data class HomeSnapshot(val rooms: List<HomeRoom> = emptyList(), val generatedAt: Long = 0L)
+data class HomeSnapshot(
+    val rooms: List<HomeRoom> = emptyList(),
+    val generatedAt: Long = 0L,
+    val brief: HomeBrief? = null,
+    val cacheAgeSeconds: Double = 0.0,
+) {
+    val readingsUpdatedAt: Long get() = (generatedAt - (cacheAgeSeconds * 1_000).toLong()).coerceAtLeast(0L)
+}
+
+data class HomeBrief(val text: String, val updatedAt: Long?, val sections: List<HomeBriefSection>)
+
+data class HomeBriefSection(val id: String, val title: String, val text: String)
 
 data class HomeRoom(
     val id: String,
@@ -326,6 +340,17 @@ data class HomeRoom(
 }
 
 data class CameraPreview(val id: String, val label: String)
+
+data class HomeLightColor(val red: Int, val green: Int, val blue: Int) {
+    val channels: List<Int> get() = listOf(red, green, blue)
+
+    companion object {
+        fun fromChannels(values: List<Int>): HomeLightColor? =
+            if (values.size == 3 && values.all { it in 0..255 } && values.any { it > 0 })
+                HomeLightColor(values[0], values[1], values[2])
+            else null
+    }
+}
 
 data class HomeCategory(
     val id: String,
@@ -350,6 +375,12 @@ data class HomeCategory(
     val maximumTemperature: Double? = null,
     val temperatureStep: Double? = null,
     val cameraPreviews: List<CameraPreview> = emptyList(),
+    val colorLightCount: Int = 0,
+    val rgbColor: HomeLightColor? = null,
+    val whiteLightCount: Int = 0,
+    val minColorTempKelvin: Int = 2700,
+    val maxColorTempKelvin: Int = 6500,
+    val colorTempKelvin: Int? = null,
 ) {
     fun supports(action: String): Boolean = action in availableActions
 }

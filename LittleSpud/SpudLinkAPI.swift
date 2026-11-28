@@ -91,7 +91,31 @@ final class SpudLinkAPI {
         self.urlSession = urlSession
     }
 
-    func pair(userName: String, deviceName: String, hubUrlInput: String, syncInput: String) async throws -> LittleSpudSession {
+    func fetchPairingPeople(syncInput: String) async throws -> [LittleSpudPersonOption] {
+        let sync = try parsePairingInput(rawInput: syncInput, hubUrlInput: "")
+        let body = try jsonData(["pairing_code": sync.pairingCode])
+        var lastError: Error?
+        for pairUrl in sync.pairUrls {
+            try Task.checkCancellation()
+            let base = hubBaseFromAPIURL(pairUrl, endpoint: "/api/spudlink/pair")
+            guard !base.isEmpty else { continue }
+            do {
+                let endpoint = hubAPIURL(base, "/api/spudlink/v1/pairing/people")
+                var request = URLRequest(url: try url(endpoint, label: "Pairing URL"))
+                request.httpMethod = "POST"
+                request.timeoutInterval = 4
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = body
+                return normalizePersonSettings(try await fetchDictionary(request, actionLabel: "Load people")).people
+            } catch {
+                try Task.checkCancellation()
+                lastError = error
+            }
+        }
+        throw lastError ?? SpudLinkAPIError.message("The QR code did not include a Tater address.")
+    }
+
+    func pair(userName: String, deviceName: String, hubUrlInput: String, syncInput: String, personID: String = "") async throws -> LittleSpudSession {
         let cleanUser = userName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDevice = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanUser.isEmpty else {
@@ -101,7 +125,7 @@ final class SpudLinkAPI {
         let sync = try parsePairingInput(rawInput: syncInput, hubUrlInput: hubUrlInput)
         let deviceInfo = await currentDeviceInfo()
         let installId = stableInstallId()
-        let body = try jsonData([
+        var parameters: [String: Any] = [
             "pairing_code": sync.pairingCode,
             "role": "little_spud",
             "node_name": "\(cleanUser) on \(cleanDevice)",
@@ -114,7 +138,9 @@ final class SpudLinkAPI {
                 "device_name": cleanDevice,
                 "user_agent": "LittleSpud iOS \(deviceInfo.systemVersion)"
             ]
-        ])
+        ]
+        if !personID.isEmpty { parameters["person_id"] = personID }
+        let body = try jsonData(parameters)
 
         var payload: [String: Any] = [:]
         var pairedURL = sync.hubUrl
@@ -293,6 +319,46 @@ final class SpudLinkAPI {
         return normalizePersonSettings(try await fetchDictionary(request, actionLabel: "People"))
     }
 
+    func serverSettings(
+        session: LittleSpudSession,
+        path: String,
+        query: [String: String] = [:],
+        action: [String: Any]? = nil,
+        sample: (Data, String)? = nil
+    ) async throws -> [String: Any] {
+        var components = URLComponents()
+        components.path = "/api/spudlink/v1/settings" + path
+        if !query.isEmpty {
+            components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        }
+        var request = try authorizedRequest(session: session, path: components.string ?? components.path)
+        request.timeoutInterval = sample == nil ? 45 : 120
+        if let action {
+            request.httpMethod = "POST"
+            request.httpBody = try jsonData(action)
+        } else if let (data, name) = sample {
+            request.httpMethod = "POST"
+            request.httpBody = data
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.setValue(name, forHTTPHeaderField: "X-Filename")
+            request.setValue("confirmed", forHTTPHeaderField: "X-Tater-Voice-Consent")
+        }
+        return try await fetchDictionary(request, actionLabel: "Tater settings")
+    }
+
+    func serverVoicePreview(session: LittleSpudSession, id: String) async throws -> Data {
+        guard id.range(of: #"\A[0-9a-f]{32}\z"#, options: .regularExpression) != nil else {
+            throw SpudLinkAPIError.message("Invalid voice sample.")
+        }
+        var request = try authorizedRequest(session: session, path: "/api/spudlink/v1/settings/voice-samples/\(id)/preview")
+        request.timeoutInterval = 35
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await urlSession.data(for: request)
+        try validate(response: response, data: data, actionLabel: "Voice sample preview")
+        guard !data.isEmpty, data.count <= 2 * 1024 * 1024 else { throw SpudLinkAPIError.message("Invalid voice sample audio.") }
+        return data
+    }
+
     func saveLinkedPerson(session: LittleSpudSession, personID: String) async throws -> LittleSpudPersonSettings {
         var request = try authorizedRequest(session: session, path: "/api/spudlink/v1/person")
         request.httpMethod = "POST"
@@ -334,7 +400,8 @@ final class SpudLinkAPI {
         action: String,
         value: Double? = nil,
         mode: String? = nil,
-        temperatureUnit: String? = nil
+        temperatureUnit: String? = nil,
+        rgbColor: LittleSpudLightColor? = nil
     ) async throws -> LittleSpudHomeSnapshot {
         var body: [String: Any] = [
             "room_id": roomID,
@@ -349,6 +416,9 @@ final class SpudLinkAPI {
         }
         if let temperatureUnit, !temperatureUnit.isEmpty {
             body["temperature_unit"] = temperatureUnit
+        }
+        if let rgbColor {
+            body["rgb_color"] = rgbColor.channels
         }
         var request = try authorizedRequest(session: session, path: "/api/spudlink/v1/home/actions")
         request.httpMethod = "POST"
@@ -459,13 +529,13 @@ final class SpudLinkAPI {
         ])
         let payload = try await fetchDictionary(
             request,
-            actionLabel: "Little Spud continuous radio"
+            actionLabel: "Tater continuous radio"
         )
         return LittleSpudMusicContinuation(
             tracks: (payload["tracks"] as? [[String: Any]] ?? [])
                 .compactMap(normalizeMusicTrack),
             stationName: dictString(payload, "station_name").ifEmpty(
-                "Little Spud Continuous Radio"
+                "Tater Continuous Radio"
             ),
             source: dictString(payload, "source").ifEmpty("smart_fallback")
         )
@@ -1103,7 +1173,13 @@ final class SpudLinkAPI {
                     minimumTemperature: doubleValue(category["minimum_temperature"]),
                     maximumTemperature: doubleValue(category["maximum_temperature"]),
                     temperatureStep: doubleValue(category["temperature_step"]),
-                    cameraPreviews: cameraPreviews
+                    cameraPreviews: cameraPreviews,
+                    colorLightCount: intValue(category["color_light_count"]),
+                    rgbColor: (category["rgb_color"] as? [Int]).flatMap { LittleSpudLightColor(channels: $0) },
+                    whiteLightCount: intValue(category["white_light_count"]),
+                    minColorTempKelvin: category["min_color_temp_kelvin"] as? Int ?? 2700,
+                    maxColorTempKelvin: category["max_color_temp_kelvin"] as? Int ?? 6500,
+                    colorTempKelvin: category["color_temp_kelvin"] as? Int
                 )
             }
             let summary = (room["summary"] as? [Any] ?? [])
@@ -1117,9 +1193,24 @@ final class SpudLinkAPI {
                 categories: categories
             )
         }
+        let brief = dict(payload["brief"]).flatMap { row -> LittleSpudHomeBrief? in
+            let text = dictString(row, "text")
+            guard !text.isEmpty else { return nil }
+            let sections = (row["sections"] as? [[String: Any]] ?? []).compactMap { section -> LittleSpudHomeBriefSection? in
+                let id = dictString(section, "id")
+                let title = dictString(section, "title")
+                let text = dictString(section, "text")
+                guard !id.isEmpty, !title.isEmpty, !text.isEmpty else { return nil }
+                return LittleSpudHomeBriefSection(id: id, title: title, text: text)
+            }
+            return LittleSpudHomeBrief(text: text, updatedAt: dateValue(row, keys: ["updated_at"]), sections: sections)
+        }
+        let age = doubleValue(dict(payload["cache"])?["age_seconds"]) ?? 0
         return LittleSpudHomeSnapshot(
             rooms: rooms,
-            generatedAt: dateValue(payload, keys: ["generated_at", "generatedAt"]).ifNil(Date())
+            generatedAt: dateValue(payload, keys: ["generated_at", "generatedAt"]).ifNil(Date()),
+            brief: brief,
+            cacheAgeSeconds: age.isFinite ? max(0, age) : 0
         )
     }
 

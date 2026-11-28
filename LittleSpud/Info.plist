@@ -6,7 +6,7 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleDisplayName</key>
-  <string>Little Spud</string>
+  <string>Tater</string>
   <key>CFBundleExecutable</key>
   <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
@@ -56,12 +56,12 @@
     <true/>
   </dict>
   <key>NSCameraUsageDescription</key>
-	<string>Little Spud uses the camera for Sat Chat video, pairing QR codes, and photos when you choose to.</string>
+	<string>Tater uses the camera for Sat Chat video, pairing QR codes, and photos when you choose to.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Little Spud uses the microphone for voice input when you choose to start recording.</string>
+  <string>Tater uses the microphone for voice input when you choose to start recording.</string>
   <key>NSPhotoLibraryUsageDescription</key>
-  <string>Little Spud can attach photos and files you choose from your library.</string>
+  <string>Tater can attach photos and files you choose from your library.</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Little Spud connects to your local Tater or Spud Hub on your private network.</string>
+  <string>The app connects to your local Tater or Spud Hub on your private network.</string>
 </dict>
 </plist>

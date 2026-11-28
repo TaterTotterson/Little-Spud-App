@@ -4,76 +4,74 @@ import SwiftUI
 import UIKit
 
 struct LittleSpudRootView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
         ZStack {
-            AppTheme.background.ignoresSafeArea()
+            palette.background.ignoresSafeArea()
             if model.session == nil {
                 PairingView()
             } else {
                 ChatView()
             }
         }
-        .foregroundStyle(AppTheme.text)
+        .foregroundStyle(palette.text)
+        .font(AppTheme.font(12))
     }
 }
 
 private struct PairingView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Spacer(minLength: 16)
-
-            VStack(spacing: 12) {
-                Image("LittleSpudMascot")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 112, height: 112)
-                    .accessibilityHidden(true)
-                VStack(spacing: 3) {
-                    Text("Little Spud")
-                        .font(.system(size: 34, weight: .bold))
-                    Text("Pair with Tater")
-                        .font(.callout)
-                        .foregroundStyle(AppTheme.muted)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .center, spacing: 6) {
+                    Image(palette.isLight ? "TaterLogoLight" : "TaterLogoPrimary")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 152, height: 88)
+                        .accessibilityLabel("Tater")
+                    Text("Your Tater, wherever you are.")
+                        .font(AppTheme.font(11))
+                        .foregroundStyle(palette.muted)
                 }
-            }
-            .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 28)
 
-            VStack(spacing: 14) {
-                FieldRow(title: "User Name", text: $model.userName, placeholder: "Your name")
-                FieldRow(title: "Device", text: $model.deviceName, placeholder: "iPhone")
-            }
+                VStack(alignment: .leading, spacing: 15) {
+                    if model.syncCode.isEmpty {
+                        welcomeActions
+                    } else {
+                        setupForm
+                    }
+                }
+                .padding(16)
+                .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
 
-            Button {
-                model.showScanner = true
-            } label: {
-                Label(model.isPairing ? "Connecting" : "Scan QR", systemImage: model.isPairing ? "link" : "qrcode.viewfinder")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(model.isPairing)
+                Label {
+                    Text("Your pairing token stays in secure device storage. The app connects directly to your Tater.")
+                } icon: {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(palette.accent2)
+                }
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.muted)
+                .padding(14)
+                .background(palette.panel.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
 
-            Button {
-                model.startDemoMode()
-            } label: {
-                Label("Try Demo", systemImage: "sparkles")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(SecondaryButtonStyle())
-            .disabled(model.isPairing)
+                if !model.statusText.isEmpty {
+                    StatusLine(text: model.statusText, kind: model.statusKind)
+                }
 
-            if !model.statusText.isEmpty {
-                StatusLine(text: model.statusText, kind: model.statusKind)
+                Spacer(minLength: 24)
             }
-
-            Spacer(minLength: 24)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .sheet(isPresented: $model.showScanner) {
             QRCodeScannerSheet { result in
@@ -92,9 +90,103 @@ private struct PairingView: View {
             .ignoresSafeArea()
         }
     }
+
+    @ViewBuilder private var welcomeActions: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Pair with your Tater").font(AppTheme.font(15))
+            Text("Open Spud Link in Tater, then scan the Tater App pairing code.")
+                .font(AppTheme.font(11))
+                .foregroundStyle(palette.muted)
+        }
+        Button {
+            model.showScanner = true
+        } label: {
+            Label("Scan pairing code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        HStack(spacing: 10) {
+            Rectangle().fill(palette.line).frame(height: 1)
+            Text("or").font(AppTheme.font(10)).foregroundStyle(palette.muted)
+            Rectangle().fill(palette.line).frame(height: 1)
+        }
+        Button {
+            model.startDemoMode()
+        } label: {
+            Label("Try Demo", systemImage: "sparkles").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SecondaryButtonStyle())
+    }
+
+    @ViewBuilder private var setupForm: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Finish pairing").font(AppTheme.font(15))
+            Text("Add your name so Tater knows who’s chatting.")
+                .font(AppTheme.font(11))
+                .foregroundStyle(palette.muted)
+        }
+        FieldRow(title: "Your name", text: $model.userName, placeholder: "Your name")
+            .disabled(model.isPairing)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Link to a person (optional)")
+            pairingPersonPicker
+        }
+        Button {
+            model.pair()
+        } label: {
+            HStack(spacing: 8) {
+                if model.isPairing { ProgressView().controlSize(.small).tint(palette.onAccent) }
+                Text(model.isPairing ? "Connecting…" : "Connect")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(model.isPairing || model.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        Button("Use a different QR code") { model.cancelPairingSetup() }
+            .buttonStyle(SecondaryButtonStyle())
+            .frame(maxWidth: .infinity)
+            .disabled(model.isPairing)
+    }
+
+    @ViewBuilder private var pairingPersonPicker: some View {
+        if model.pairingPeopleLoading {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Loading Tater People…")
+            }
+            .font(AppTheme.font(11))
+            .foregroundStyle(palette.muted)
+        } else if model.pairingPeopleUnavailable || model.pairingPeople.isEmpty {
+            Text(model.pairingPeopleUnavailable
+                ? "People couldn’t be loaded. You can link a person later in Settings."
+                : "No people are set up on this Tater yet.")
+                .font(AppTheme.font(11))
+                .foregroundStyle(palette.muted)
+        } else {
+            Menu {
+                Button("Skip for now") { model.pairingPersonID = "" }
+                ForEach(model.pairingPeople) { person in
+                    Button(person.name) { model.pairingPersonID = person.id }
+                }
+            } label: {
+                HStack {
+                    Text(model.pairingPeople.first { $0.id == model.pairingPersonID }?.name ?? "Skip for now")
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
+                }
+                .padding(11)
+                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isPairing)
+        }
+    }
 }
 
 private struct ChatView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @FocusState private var composerFocused: Bool
     @State private var navigationOpen = false
@@ -102,12 +194,20 @@ private struct ChatView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
+                RadialGradient(
+                    colors: [palette.accent.opacity(0.08), Color.clear],
+                    center: .topTrailing,
+                    startRadius: 0,
+                    endRadius: 230
+                )
+                .ignoresSafeArea()
+
                 VStack(spacing: 0) {
                     ChatHeader {
                         openNavigation()
                     }
                     Rectangle()
-                        .fill(AppTheme.line)
+                        .fill(palette.line)
                         .frame(height: 1)
                     laneContent
                 }
@@ -126,14 +226,15 @@ private struct ChatView: View {
                         .zIndex(1)
 
                     AppNavigationDrawer(
+                        bottomSafeArea: proxy.safeAreaInsets.bottom,
                         onSelect: { lane in
                             model.activeLane = lane
                             closeNavigation()
-                        },
-                        onClose: closeNavigation
+                        }
                     )
-                    .frame(width: min(340, proxy.size.width * 0.86))
+                    .frame(width: min(264, proxy.size.width * 0.80))
                     .frame(maxHeight: .infinity)
+                    .ignoresSafeArea()
                     .transition(.move(edge: .leading))
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 12, coordinateSpace: .global)
@@ -176,6 +277,8 @@ private struct ChatView: View {
             SatChatView()
         case .cameras:
             CamerasView()
+        case .settings:
+            LittleSpudSettingsView(embedded: true)
         }
     }
 
@@ -206,174 +309,128 @@ private struct ChatView: View {
 }
 
 private struct ChatHeader: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
-    @State private var showSettings = false
     let onOpenNavigation: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button(action: onOpenNavigation) {
                 Image(systemName: "line.3.horizontal")
-                    .frame(width: 36, height: 36)
+                    .frame(width: 40, height: 40)
             }
             .buttonStyle(SecondaryIconButtonStyle())
             .accessibilityLabel("Open navigation menu")
 
             HeaderStatus()
-            Spacer(minLength: 8)
-            if model.activeLane == .notifications {
-                Button {
-                    model.toggleNotifications()
-                } label: {
-                    Image(systemName: model.notificationsEnabled ? "bell.fill" : "bell")
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(SecondaryIconButtonStyle(active: model.notificationsEnabled))
-                .accessibilityLabel(model.notificationsEnabled ? "Disable Notifications" : "Enable Notifications")
-                .accessibilityAddTraits(model.notificationsEnabled ? .isSelected : [])
-            } else if model.activeLane == .home || model.activeLane == .cameras {
-                Button {
-                    model.refreshHome(force: true)
-                } label: {
-                    Group {
-                        if model.homeLoading {
-                            ProgressView()
-                                .tint(AppTheme.text)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                    .frame(width: 36, height: 36)
-                }
-                .buttonStyle(SecondaryIconButtonStyle())
-                .disabled(model.homeLoading)
-                .accessibilityLabel(model.activeLane == .cameras ? "Refresh cameras" : "Refresh rooms")
-            } else if model.activeLane == .music {
-                Button {
-                    model.refreshMusic(force: true)
-                } label: {
-                    Group {
-                        if model.musicLoading {
-                            ProgressView()
-                                .tint(AppTheme.text)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                    .frame(width: 36, height: 36)
-                }
-                .buttonStyle(SecondaryIconButtonStyle())
-                .disabled(model.musicLoading)
-                .accessibilityLabel("Refresh music")
-            } else {
-                Button {
-                    model.toggleTTS()
-                } label: {
-                    Image(systemName: model.ttsEnabled ? "speaker.wave.2.fill" : "speaker.slash")
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(SecondaryIconButtonStyle(active: model.ttsEnabled))
-                .disabled(model.session == nil)
-                .accessibilityLabel(model.ttsEnabled ? "Disable TTS" : "Enable TTS")
-                .accessibilityAddTraits(model.ttsEnabled ? .isSelected : [])
-            }
-
-            Menu {
-                Button {
-                    showSettings = true
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
-                Divider()
-                Button(role: .destructive) {
-                    model.disconnect()
-                } label: {
-                    Label("Forget Pairing", systemImage: "trash")
-                }
+            Button {
+                model.activeLane = .settings
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .frame(width: 36, height: 36)
+                Image(systemName: "slider.horizontal.3")
+                    .frame(width: 40, height: 40)
             }
             .buttonStyle(SecondaryIconButtonStyle())
+            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(AppTheme.background)
-        .sheet(isPresented: $showSettings) {
-            LittleSpudSettingsView()
-                .environmentObject(model)
-        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(palette.background)
     }
 }
 
 private struct AppNavigationDrawer: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
+    let bottomSafeArea: CGFloat
     let onSelect: (LittleSpudLane) -> Void
-    let onClose: () -> Void
-
-    private let lanes: [LittleSpudLane] = [.home, .chat, .satChat, .music, .cameras, .notifications]
+    private let lanes: [LittleSpudLane] = [.home, .chat, .music, .satChat, .cameras, .notifications]
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Image("TaterLogoPrimary")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 178)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                        .accessibilityLabel("Tater")
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(model.assistantDisplayName)
+                    .font(.custom("Marker Felt", size: 21))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                Text("Your assistant")
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 18)
 
-                    HStack(spacing: 9) {
-                        Circle()
-                            .fill(model.hubConnected ? AppTheme.green : AppTheme.muted)
-                            .frame(width: 8, height: 8)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Little Spud")
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(AppTheme.text)
-                            Text(model.connectionStatusText)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.muted)
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 16)
+            HStack(spacing: 9) {
+                Circle()
+                    .fill(model.hubConnected ? palette.green : palette.muted)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: (model.hubConnected ? palette.green : palette.muted).opacity(0.35), radius: 4)
+                Text(drawerConnectionText)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.line, lineWidth: 1))
+            .padding(.horizontal, 6)
+            .padding(.bottom, 16)
 
-                    Rectangle()
-                        .fill(AppTheme.line)
-                        .frame(height: 1)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 10)
-
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 5) {
                     ForEach(lanes, id: \.rawValue) { lane in
                         drawerButton(for: lane)
                     }
-
-                    Spacer(minLength: 24)
                 }
             }
+            .padding(.bottom, 12)
 
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 34, height: 34)
-            }
-            .buttonStyle(SecondaryIconButtonStyle())
-            .padding(.top, 10)
-            .padding(.trailing, 10)
-            .accessibilityLabel("Close navigation menu")
+            drawerButton(for: .settings)
+                .padding(.bottom, 6)
+
+            Text("Home connection is preferred automatically. Tater Tunnel takes over when you are away.")
+                .font(AppTheme.font(9))
+                .foregroundStyle(palette.muted)
+                .lineSpacing(3)
+                .padding(.horizontal, 8)
+                .padding(.top, 15)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(palette.line).frame(height: 1)
+                }
+
+            NavigationBrandFooter()
+                .padding(.top, 10)
         }
-        .background(AppTheme.panel)
+        .padding(.horizontal, 14)
+        .padding(.top, 54)
+        .padding(.bottom, max(20, bottomSafeArea + 8))
+        .background {
+            ZStack(alignment: .topLeading) {
+                palette.backgroundSoft
+                RadialGradient(
+                    colors: [palette.accent.opacity(0.14), Color.clear],
+                    center: .topLeading,
+                    startRadius: 0,
+                    endRadius: 190
+                )
+            }
+        }
         .overlay(alignment: .trailing) {
             Rectangle()
-                .fill(AppTheme.line)
+                .fill(palette.line)
                 .frame(width: 1)
         }
-        .shadow(color: .black.opacity(0.42), radius: 20, x: 8, y: 0)
+    }
+
+    private var drawerConnectionText: String {
+        if model.isDemoMode { return "Demo mode" }
+        guard model.hubConnected else { return "Not connected" }
+        switch model.connectionRoute {
+        case .home: return "Connected to Home"
+        case .away: return "Connected through Tater Tunnel"
+        case .unknown: return "Connected to Tater"
+        }
     }
 
     private func drawerButton(for lane: LittleSpudLane) -> some View {
@@ -384,37 +441,31 @@ private struct AppNavigationDrawer: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: laneIcon(lane))
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(AppTheme.font(17))
                     .frame(width: 24)
                 Text(laneTitle(lane))
-                    .font(.body.weight(selected ? .semibold : .medium))
+                    .font(AppTheme.font(12))
                 Spacer()
                 if lane == .notifications, model.notificationUnreadCount > 0 {
                     Text(String(min(model.notificationUnreadCount, 99)))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.accent2)
-                        .padding(.horizontal, 8)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.onAccent)
+                        .padding(.horizontal, 7)
                         .padding(.vertical, 4)
-                        .background(AppTheme.accent.opacity(0.14), in: Capsule())
+                        .background(palette.accent2, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-            .foregroundStyle(selected ? AppTheme.text : AppTheme.muted)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(
-                selected ? AppTheme.accent.opacity(0.15) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 14)
+            .foregroundStyle(selected ? palette.accent2 : palette.muted)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+            .background(selected ? palette.accent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11)
+                    .stroke(selected ? palette.accent.opacity(0.45) : Color.clear, lineWidth: 1)
             )
-            .overlay {
-                if selected {
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(AppTheme.accent.opacity(0.38), lineWidth: 1)
-                }
-            }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 2)
+        .foregroundStyle(selected ? palette.accent2 : palette.muted)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -432,37 +483,131 @@ private struct AppNavigationDrawer: View {
             return "Sat Chat"
         case .cameras:
             return "Cameras"
+        case .settings:
+            return "Settings"
         }
     }
 
     private func laneIcon(_ lane: LittleSpudLane) -> String {
         switch lane {
         case .notifications:
-            return "bell.fill"
+            return "bell"
         case .chat:
-            return "bubble.left.and.bubble.right.fill"
+            return "bubble.left"
         case .home:
-            return "house.fill"
+            return "house"
         case .music:
             return "music.note"
         case .satChat:
             return "mic.and.signal.meter.fill"
         case .cameras:
             return "video.fill"
+        case .settings:
+            return "slider.horizontal.3"
         }
     }
 }
 
-private struct LittleSpudSettingsView: View {
-    @EnvironmentObject private var model: LittleSpudViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    private var temperatureSelection: Binding<LittleSpudTemperatureUnitPreference> {
-        Binding(
-            get: { model.temperatureUnitPreference },
-            set: { model.setTemperatureUnitPreference($0) }
-        )
+private struct NavigationBrandFooter: View {
+    @Environment(\.taterPalette) private var palette
+    private var versionLabel: String {
+        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return version.isEmpty ? "Tater" : "Tater v\(version)"
     }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(palette.isLight ? "TaterLogoLight" : "TaterLogoPrimary")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 120, height: 60)
+                .accessibilityLabel("Tater")
+
+            Text(versionLabel)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct LittleSpudSettingsView: View {
+    @Environment(\.taterPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    var embedded = false
+
+    var body: some View {
+        Group {
+            if embedded {
+                NavigationStack {
+                    settingsContent
+                        .toolbar(.hidden, for: .navigationBar)
+                }
+            } else {
+                NavigationStack {
+                    settingsContent
+                        .navigationTitle("Settings")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbarBackground(palette.background, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { dismiss() }
+                                    .foregroundStyle(palette.accent2)
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private var settingsContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("TATER")
+                        .font(AppTheme.font(9))
+                        .tracking(1.1)
+                        .foregroundStyle(palette.accent2)
+                    Text("Settings")
+                        .font(AppTheme.font(20))
+                }
+
+                ServerSettingsDirectory()
+
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("THIS PHONE")
+                        .font(AppTheme.font(10).weight(.semibold))
+                        .foregroundStyle(palette.accent2)
+                    NavigationLink {
+                        PhoneSettingsView()
+                    } label: {
+                        SettingsRow(symbol: "iphone", title: "Phone preferences", subtitle: "Notifications, voice, units and pairing") {
+                            Image(systemName: "chevron.right")
+                                .font(AppTheme.font(11))
+                                .foregroundStyle(palette.muted)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
+                }
+            }
+            .padding(16)
+        }
+        .background(palette.background)
+    }
+}
+
+private struct PhoneSettingsView: View {
+    @Environment(\.taterPalette) private var palette
+    @EnvironmentObject private var model: LittleSpudViewModel
 
     private var personSelection: Binding<String> {
         Binding(
@@ -475,153 +620,198 @@ private struct LittleSpudSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Linked person", systemImage: "person.crop.circle.badge.checkmark")
-                            .font(.headline)
-                        Text("Choose who uses this Little Spud. Chat and future personal features will use this Tater People identity.")
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.muted)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 0) {
+                    SettingsRow(symbol: "link", title: "Paired Tater", subtitle: pairedTaterSubtitle) {
+                        Text(model.hubConnected ? "Online" : "Offline")
+                            .font(AppTheme.font(9))
+                            .foregroundStyle(model.hubConnected ? palette.green : palette.muted)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background((model.hubConnected ? palette.green : palette.muted).opacity(0.11), in: Capsule())
+                    }
+                    SettingsDivider()
+                    SettingsRow(symbol: "person.crop.circle", title: "Linked person", subtitle: "Identity used by chat and personal features") {
                         if model.personSettings.people.isEmpty {
-                            Text("Add a person in Tater Settings > People first.")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.muted)
+                            Text("None").font(AppTheme.font(10)).foregroundStyle(palette.muted)
                         } else {
                             Picker("Person", selection: personSelection) {
-                                if model.personSettings.linkedPersonID.isEmpty {
-                                    Text("Choose a person").tag("")
-                                }
+                                if model.personSettings.linkedPersonID.isEmpty { Text("Choose").tag("") }
                                 ForEach(model.personSettings.people) { person in
                                     Text(person.name).tag(person.id)
                                 }
                             }
+                            .labelsHidden()
                             .pickerStyle(.menu)
+                            .tint(palette.accent2)
                             .disabled(model.personLinkLoading)
                         }
-                        if !model.personLinkError.isEmpty {
-                            Text(model.personLinkError)
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.danger)
+                    }
+                    SettingsDivider()
+                    SettingsRow(symbol: "bell", title: "Notifications", subtitle: "Alerts, snapshots, and video clips") {
+                        Toggle("Notifications", isOn: Binding(
+                            get: { model.notificationsEnabled },
+                            set: { value in if value != model.notificationsEnabled { model.toggleNotifications() } }
+                        ))
+                        .labelsHidden()
+                        .tint(palette.accent2)
+                        .toggleStyle(CompactSettingsToggleStyle())
+                    }
+                    SettingsDivider()
+                    SettingsRow(symbol: "speaker.wave.2", title: "Read replies aloud", subtitle: "Tater voice responses") {
+                        Toggle("Read replies aloud", isOn: Binding(
+                            get: { model.ttsEnabled },
+                            set: { value in if value != model.ttsEnabled { model.toggleTTS() } }
+                        ))
+                        .labelsHidden()
+                        .tint(palette.accent2)
+                        .toggleStyle(CompactSettingsToggleStyle())
+                    }
+                    SettingsDivider()
+                    SettingsRow(symbol: "thermometer.medium", title: "Temperature", subtitle: "Used throughout Home") {
+                        HStack(spacing: 2) {
+                            ForEach(LittleSpudTemperatureUnitPreference.allCases) { preference in
+                                Button { model.setTemperatureUnitPreference(preference) } label: {
+                                    Text(preference.title).font(AppTheme.font(10))
+                                        .frame(minWidth: 29, minHeight: 27)
+                                        .foregroundStyle(model.temperatureUnitPreference == preference ? palette.background : palette.muted)
+                                        .background(model.temperatureUnitPreference == preference ? palette.accent2 : .clear, in: RoundedRectangle(cornerRadius: 5))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Temperature unit \(preference.title)")
+                            }
                         }
+                        .padding(2)
+                        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 7))
                     }
-
-                    Divider().overlay(AppTheme.line)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Temperature", systemImage: "thermometer.medium")
-                            .font(.headline)
-                        Text("Choose how Little Spud displays room temperatures, thermostat controls, and whole-home averages.")
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.muted)
-                    }
-
-                    Picker("Temperature unit", selection: temperatureSelection) {
-                        ForEach(LittleSpudTemperatureUnitPreference.allCases) { preference in
-                            Text(preference.title)
-                                .tag(preference)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Text(model.temperatureUnitPreference.description)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
-
+                    SettingsDivider()
                     NavigationLink {
                         TemperatureRoomLocationsView()
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "house.and.flag.fill")
-                                .foregroundStyle(AppTheme.accent2)
-                                .frame(width: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Inside & outside rooms")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(AppTheme.text)
-                                Text("Choose where each temperature belongs")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.muted)
-                            }
-                            Spacer()
+                        SettingsRow(symbol: "house.and.flag", title: "Temperature rooms", subtitle: "Choose inside and outside rooms") {
                             Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(10))
+                                .foregroundStyle(palette.muted)
                         }
-                        .padding(13)
-                        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(AppTheme.line, lineWidth: 1)
-                        )
                     }
                     .buttonStyle(.plain)
+                }
+                .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
 
-                    Text("Automatic follows the thermostat's reported unit. If no thermostat is available, it follows the first current room reading.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
-                        .padding(13)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(AppTheme.line, lineWidth: 1)
-                        )
+                if !model.personLinkError.isEmpty {
+                    Text(model.personLinkError)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.danger)
                 }
-                .padding(18)
-            }
-            .background(AppTheme.background)
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(AppTheme.background, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundStyle(AppTheme.accent2)
+
+                Button(role: .destructive) { model.disconnect() } label: {
+                    Text("Forget pairing")
+                        .font(AppTheme.font(12))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .foregroundStyle(palette.danger)
+                        .background(palette.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.danger.opacity(0.3), lineWidth: 1))
                 }
+                .buttonStyle(.plain)
             }
-            .task {
-                model.refreshPersonSettings()
-            }
+            .padding(16)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .onAppear {
-            model.refreshHome()
+        .background(palette.background)
+        .navigationTitle("This Phone")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(palette.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .task { model.refreshPersonSettings() }
+    }
+
+    private var pairedTaterSubtitle: String {
+        guard let session = model.session else { return "Not paired" }
+        return "\(session.hubName) · \(session.displayNodeName)"
+    }
+}
+
+private struct SettingsRow<Trailing: View>: View {
+    @Environment(\.taterPalette) private var palette
+    let symbol: String
+    let title: String
+    let subtitle: String
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(AppTheme.font(17))
+                .foregroundStyle(palette.accent2)
+                .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(AppTheme.font(12)).foregroundStyle(palette.text)
+                Text(subtitle).font(AppTheme.font(9)).foregroundStyle(palette.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(.horizontal, 13)
+        .frame(minHeight: 58)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct CompactSettingsToggleStyle: ToggleStyle {
+    @Environment(\.taterPalette) private var palette
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Capsule().fill(configuration.isOn ? palette.accent2 : palette.panelStrong)
+                .frame(width: 34, height: 20)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(palette.text).frame(width: 16, height: 16).padding(2)
+                }
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
         }
     }
 }
 
+private struct SettingsDivider: View {
+    @Environment(\.taterPalette) private var palette
+    var body: some View {
+        Rectangle().fill(palette.line).frame(height: 1).padding(.leading, 59)
+    }
+}
+
 private struct TemperatureRoomLocationsView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 11) {
-                Text("Little Spud suggests a location from each room name. Tap either choice to remember your preference.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.muted)
+                Text("Tater suggests a location from each room name. Tap either choice to remember your preference.")
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .padding(.bottom, 3)
 
                 if model.temperatureRooms.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "thermometer.medium.slash")
-                            .font(.system(size: 30))
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(30))
+                            .foregroundStyle(palette.muted)
                         Text("No temperature rooms are available yet.")
-                            .font(.subheadline.weight(.semibold))
+                            .font(AppTheme.font(12))
                         Text("Refresh Home after Tater reports its rooms and sensors.")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(24)
-                    .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 16))
+                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
                 } else {
                     ForEach(model.temperatureRooms) { room in
                         TemperatureRoomLocationRow(room: room)
@@ -632,8 +822,8 @@ private struct TemperatureRoomLocationsView: View {
                             model.resetTemperatureRoomLocations()
                         } label: {
                             Label("Reset to suggested locations", systemImage: "arrow.counterclockwise")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.accent2)
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.accent2)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                         }
@@ -643,15 +833,17 @@ private struct TemperatureRoomLocationsView: View {
             }
             .padding(18)
         }
-        .background(AppTheme.background)
+        .background(palette.background)
         .navigationTitle("Temperature Rooms")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(AppTheme.background, for: .navigationBar)
+        .toolbarBackground(palette.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .task { model.refreshHome() }
     }
 }
 
 private struct TemperatureRoomLocationRow: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let room: LittleSpudHomeRoom
 
@@ -666,15 +858,15 @@ private struct TemperatureRoomLocationRow: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "thermometer.medium")
-                    .foregroundStyle(AppTheme.green)
+                    .foregroundStyle(palette.green)
                 Text(room.name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.font(12))
                     .lineLimit(1)
                 Spacer()
                 if !model.hasTemperatureRoomLocationOverride(roomID: room.id) {
                     Text("Suggested")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                 }
             }
 
@@ -687,34 +879,35 @@ private struct TemperatureRoomLocationRow: View {
             .pickerStyle(.segmented)
         }
         .padding(13)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 }
 
 private struct HeaderStatus: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .center, spacing: 3) {
             Text(laneTitle)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(AppTheme.text)
+                .font(AppTheme.font(17))
+                .foregroundStyle(palette.text)
                 .lineLimit(1)
             HStack(spacing: 6) {
                 Circle()
                     .fill(connectionColor)
                     .frame(width: 7, height: 7)
-                Text(model.connectionStatusText)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.muted)
+                Text("\(model.connectionStatusText) · \(model.assistantDisplayName)")
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private var laneTitle: String {
@@ -724,104 +917,138 @@ private struct HeaderStatus: View {
         case .home:
             return "Home"
         case .music:
-            return "Music Core"
+            return "Music"
         case .satChat:
             return "Sat Chat"
         case .cameras:
             return "Cameras"
         case .chat:
             return model.assistantDisplayName
+        case .settings:
+            return "Settings"
         }
     }
 
     private var connectionColor: Color {
-        model.hubConnected ? AppTheme.green : AppTheme.muted
+        model.hubConnected ? palette.green : palette.muted
     }
 }
 
 private struct SatChatView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("SATELLITE NETWORK")
+                        .font(AppTheme.font(9))
+                        .tracking(1.1)
+                        .foregroundStyle(palette.accent2)
+                    Text(model.satChatSnapshot.call == nil ? "Connected displays" : "Live connection")
+                        .font(AppTheme.font(24))
+                    Text(model.satChatSnapshot.call == nil
+                         ? "Choose a satellite for an immediate private connection."
+                         : "Audio and video stay on your Tater network.")
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.muted)
+                }
+
                 if let call = model.satChatSnapshot.call {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 14) {
                         if call.mode.lowercased() == "video" {
                             if let image = model.satChatRemoteVideoFrame {
                                 Image(uiImage: image)
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(maxWidth: .infinity, minHeight: 220, maxHeight: 360)
-                                    .clipShape(RoundedRectangle(cornerRadius: 18))
+                                    .frame(maxWidth: .infinity, minHeight: 210, maxHeight: 330)
+                                    .clipShape(RoundedRectangle(cornerRadius: 13))
                             } else {
                                 VStack(spacing: 12) {
-                                    Image(systemName: "video.fill").font(.system(size: 44))
-                                    Text("Waiting for camera").font(.headline)
+                                    Image(systemName: "video.fill").font(AppTheme.font(44))
+                                    Text("Waiting for camera").font(AppTheme.font(15))
                                 }
-                                .foregroundStyle(AppTheme.muted)
-                                    .frame(minHeight: 220)
+                                .foregroundStyle(palette.muted)
+                                .frame(minHeight: 210)
                             }
                         } else {
                             Image(systemName: "waveform.circle.fill")
-                                .font(.system(size: 58))
-                                .foregroundStyle(AppTheme.green)
+                                .font(AppTheme.font(58))
+                                .foregroundStyle(palette.green)
                         }
-                        Text("Sat Chat Connected")
-                            .font(.title2.bold())
-                        Text(call.targetName.isEmpty ? call.callerName : call.targetName)
-                            .font(.headline)
-                            .foregroundStyle(AppTheme.muted)
-                        Text(call.mode.lowercased() == "video" ? "Video + audio · connected immediately" : "Audio · connected immediately")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(call.targetName.isEmpty ? call.callerName : call.targetName)
+                                    .font(AppTheme.font(15))
+                                Text(call.mode.lowercased() == "video" ? "Video + audio connected" : "Audio connected")
+                                    .font(AppTheme.font(10))
+                                    .foregroundStyle(palette.muted)
+                            }
+                            Spacer()
+                            Label("Live", systemImage: "circle.fill")
+                                .font(AppTheme.font(9))
+                                .foregroundStyle(palette.green)
+                        }
                         Button(role: .destructive) { model.endSatChat() } label: {
                             Label("End Sat Chat", systemImage: "phone.down.fill")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(PrimaryButtonStyle())
                     }
-                    .padding(22)
+                    .padding(14)
                     .frame(maxWidth: .infinity)
-                    .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 22))
+                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
                 } else {
-                    Text("Connected Satellites")
-                        .font(.title2.bold())
-                    Text("Tap a satellite to connect immediately. Camera-equipped displays connect with video; audio-only satellites stay audio-only.")
-                        .font(.callout)
-                        .foregroundStyle(AppTheme.muted)
                     if model.satChatSnapshot.participants.isEmpty && !model.satChatLoading {
                         Text("No Sat Chat satellites are available.")
-                            .foregroundStyle(AppTheme.muted)
+                            .foregroundStyle(palette.muted)
                             .padding(.vertical, 28)
                             .frame(maxWidth: .infinity)
                     }
-                    ForEach(model.satChatSnapshot.participants) { participant in
-                        Button { model.startSatChat(with: participant) } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: participant.video ? "video.fill" : "speaker.wave.2.fill")
-                                    .foregroundStyle(participant.busy ? AppTheme.muted : AppTheme.accent)
-                                    .frame(width: 30)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(participant.name).font(.headline)
-                                    Text(participant.busy ? "Busy" : (participant.video ? "Video + audio available" : "Audio available"))
-                                        .font(.caption).foregroundStyle(AppTheme.muted)
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.satChatSnapshot.participants.enumerated()), id: \.element.id) { index, participant in
+                            Button { model.startSatChat(with: participant) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: participant.video ? "video.fill" : "speaker.wave.2.fill")
+                                        .font(AppTheme.font(16))
+                                        .foregroundStyle(participant.busy ? palette.muted : palette.accent2)
+                                        .frame(width: 40, height: 40)
+                                        .background(palette.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(participant.name).font(AppTheme.font(12))
+                                        Text(participant.busy ? "Busy" : (participant.video ? "Video + audio available" : "Audio available"))
+                                            .font(AppTheme.font(10)).foregroundStyle(palette.muted)
+                                    }
+                                    Spacer()
+                                    Text(participant.busy ? "Busy" : "Connect")
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(participant.busy ? palette.muted : palette.accent2)
+                                    Image(systemName: "chevron.right")
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(palette.muted)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(AppTheme.muted)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 66)
                             }
-                            .padding(16)
-                            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            .buttonStyle(.plain)
+                            .disabled(participant.busy || model.satChatLoading)
+                            if index < model.satChatSnapshot.participants.count - 1 {
+                                Rectangle().fill(palette.line).frame(height: 1).padding(.leading, 64)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .disabled(participant.busy || model.satChatLoading)
                     }
+                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 if !model.satChatError.isEmpty {
                     StatusLine(text: model.satChatError, kind: "error")
                 }
             }
-            .padding(18)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 18)
         }
         .refreshable { model.refreshSatChat() }
     }
@@ -837,6 +1064,7 @@ private struct LittleSpudCameraFeed: Identifiable, Equatable {
 }
 
 private struct CamerasView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @State private var selectedFeedID: String?
 
@@ -879,6 +1107,9 @@ private struct CamerasView: View {
         .task {
             model.refreshHome()
         }
+        .task(id: feeds.map(\.id)) {
+            await refreshDirectorySnapshots()
+        }
         .onChange(of: feeds.map(\.id)) { availableIDs in
             if let selectedFeedID, !availableIDs.contains(selectedFeedID) {
                 self.selectedFeedID = nil
@@ -890,47 +1121,51 @@ private struct CamerasView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Live cameras")
-                        .font(.title2.bold())
+                    Text("LIVE VIDEO")
+                        .font(AppTheme.font(9))
+                        .tracking(1.1)
+                        .foregroundStyle(palette.accent2)
+                    Text("Cameras at a glance")
+                        .font(AppTheme.font(24))
                     Text("Choose a camera or doorbell to open its live view.")
-                        .font(.callout)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.muted)
                 }
                 .padding(.bottom, 4)
 
                 if model.homeLoading && feeds.isEmpty {
                     HStack(spacing: 10) {
-                        ProgressView().tint(AppTheme.accent2)
+                        ProgressView().tint(palette.accent2)
                         Text("Loading cameras…")
-                            .foregroundStyle(AppTheme.muted)
+                            .foregroundStyle(palette.muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: 140)
                 } else if feeds.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "video.slash.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(44))
+                            .foregroundStyle(palette.muted)
                         Text("No camera feeds available")
-                            .font(.headline)
+                            .font(AppTheme.font(15))
                         Text(model.homeError.isEmpty
                              ? "Add a camera integration in Tater to see it here."
                              : model.homeError)
-                            .font(.callout)
-                            .foregroundStyle(model.homeError.isEmpty ? AppTheme.muted : AppTheme.danger)
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(model.homeError.isEmpty ? palette.muted : palette.danger)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, minHeight: 240)
                     .padding(20)
-                    .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 20))
+                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 20))
                 } else {
                     ForEach(feeds) { feed in
                         Button {
                             selectedFeedID = feed.id
                         } label: {
                             HStack(spacing: 14) {
-                                ZStack {
+                                ZStack(alignment: .bottomTrailing) {
                                     RoundedRectangle(cornerRadius: 14)
-                                        .fill(AppTheme.panelRaised)
+                                        .fill(palette.panelRaised)
                                     if let snapshot = model.homeCameraSnapshot(
                                         roomID: feed.roomID,
                                         cameraID: feed.cameraID
@@ -940,8 +1175,19 @@ private struct CamerasView: View {
                                             .scaledToFill()
                                     } else {
                                         Image(systemName: "video.fill")
-                                            .font(.system(size: 25, weight: .semibold))
-                                            .foregroundStyle(AppTheme.accent2)
+                                            .font(AppTheme.font(25))
+                                            .foregroundStyle(palette.accent2)
+                                    }
+                                    if model.isHomeCameraLoading(
+                                        roomID: feed.roomID,
+                                        cameraID: feed.cameraID
+                                    ) {
+                                        ProgressView()
+                                            .controlSize(.mini)
+                                            .tint(.white)
+                                            .frame(width: 23, height: 23)
+                                            .background(Color.black.opacity(0.58), in: Circle())
+                                            .padding(5)
                                     }
                                 }
                                 .frame(width: 84, height: 58)
@@ -949,27 +1195,27 @@ private struct CamerasView: View {
 
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(feed.cameraName)
-                                        .font(.headline)
-                                        .foregroundStyle(AppTheme.text)
+                                        .font(AppTheme.font(15))
+                                        .foregroundStyle(palette.text)
                                         .lineLimit(1)
                                     Text(feed.roomName)
-                                        .font(.caption)
-                                        .foregroundStyle(AppTheme.muted)
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(palette.muted)
                                         .lineLimit(1)
                                 }
                                 Spacer()
                                 Circle()
-                                    .fill(AppTheme.green)
+                                    .fill(palette.green)
                                     .frame(width: 8, height: 8)
                                 Image(systemName: "chevron.right")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(AppTheme.muted)
+                                    .font(AppTheme.font(10))
+                                    .foregroundStyle(palette.muted)
                             }
                             .padding(12)
-                            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            .background(palette.panel, in: RoundedRectangle(cornerRadius: 18))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 18)
-                                    .stroke(AppTheme.line, lineWidth: 1)
+                                    .stroke(palette.line, lineWidth: 1)
                             )
                         }
                         .buttonStyle(.plain)
@@ -981,11 +1227,28 @@ private struct CamerasView: View {
         }
         .refreshable {
             model.refreshHome(force: true)
+            await refreshDirectorySnapshots()
+        }
+    }
+
+    private func refreshDirectorySnapshots() async {
+        for feed in feeds {
+            guard !Task.isCancelled, model.activeLane == .cameras else { return }
+            await model.refreshHomeCameraSnapshot(
+                roomID: feed.roomID,
+                cameraID: feed.cameraID
+            )
+            do {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            } catch {
+                return
+            }
         }
     }
 }
 
 private struct CameraLiveView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let feed: LittleSpudCameraFeed
     let onClose: () -> Void
@@ -1010,21 +1273,21 @@ private struct CameraLiveView: View {
                     .accessibilityLabel("Back to cameras")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(feed.cameraName)
-                            .font(.title2.bold())
+                            .font(AppTheme.font(20))
                             .lineLimit(1)
                         Text(feed.roomName)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
                     }
                     Spacer()
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(AppTheme.green)
+                            .fill(palette.green)
                             .frame(width: 8, height: 8)
                         Text("LIVE")
-                            .font(.caption2.bold())
+                            .font(AppTheme.font(9))
                     }
-                    .foregroundStyle(AppTheme.green)
+                    .foregroundStyle(palette.green)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(Color.black.opacity(0.46), in: Capsule())
@@ -1038,19 +1301,19 @@ private struct CameraLiveView: View {
                             .scaledToFit()
                     } else if model.isHomeCameraLoading(roomID: feed.roomID, cameraID: feed.cameraID) {
                         VStack(spacing: 12) {
-                            ProgressView().tint(AppTheme.accent2)
+                            ProgressView().tint(palette.accent2)
                             Text("Connecting to camera…")
-                                .font(.callout.weight(.semibold))
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.muted)
                         }
                     } else {
                         VStack(spacing: 12) {
                             Image(systemName: "video.slash.fill")
-                                .font(.system(size: 42))
-                                .foregroundStyle(error.isEmpty ? AppTheme.muted : AppTheme.danger)
+                                .font(AppTheme.font(42))
+                                .foregroundStyle(error.isEmpty ? palette.muted : palette.danger)
                             Text(error.isEmpty ? "Waiting for camera" : "Camera unavailable")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(15))
+                                .foregroundStyle(palette.muted)
                         }
                     }
                 }
@@ -1059,7 +1322,7 @@ private struct CameraLiveView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20)
-                        .stroke(AppTheme.line, lineWidth: 1)
+                        .stroke(palette.line, lineWidth: 1)
                 )
 
                 if !error.isEmpty {
@@ -1067,8 +1330,8 @@ private struct CameraLiveView: View {
                 }
 
                 Text("Live view updates continuously while this screen is open.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
             }
             .padding(18)
         }
@@ -1094,7 +1357,7 @@ private struct MessageList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 14) {
+                LazyVStack(spacing: 9) {
                     if model.messages.isEmpty {
                         EmptyChatView()
                     }
@@ -1158,12 +1421,29 @@ private struct MessageList: View {
 }
 
 private struct NotificationList: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 14) {
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("INBOX")
+                                .font(AppTheme.font(9))
+                                .tracking(1.05)
+                                .foregroundStyle(palette.accent2)
+                            Text("Today")
+                                .font(AppTheme.font(20))
+                        }
+                        Spacer()
+                        Button("Mark all read") { model.markNotificationsRead() }
+                            .font(AppTheme.font(11))
+                            .foregroundStyle(palette.accent2)
+                            .buttonStyle(.plain)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if model.notifications.isEmpty {
                         EmptyNotificationsView()
                     }
@@ -1209,6 +1489,7 @@ private struct NotificationList: View {
 }
 
 private struct NotificationCard: View {
+    @Environment(\.taterPalette) private var palette
     let message: LittleSpudMessage
 
     private var title: String {
@@ -1234,10 +1515,10 @@ private struct NotificationCard: View {
     }
 
     private var faceIDAccent: Color {
-        guard let faceIDSummary else { return AppTheme.accent2 }
+        guard let faceIDSummary else { return palette.accent2 }
         return faceIDSummary.localizedCaseInsensitiveContains("recognized")
-            ? AppTheme.green
-            : AppTheme.accent2
+            ? palette.green
+            : palette.accent2
     }
 
     private var isUrgent: Bool {
@@ -1248,7 +1529,7 @@ private struct NotificationCard: View {
     }
 
     private var accent: Color {
-        isUrgent ? AppTheme.danger : AppTheme.accent2
+        isUrgent ? palette.danger : palette.accent2
     }
 
     private var timestamp: String {
@@ -1259,69 +1540,42 @@ private struct NotificationCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 11) {
-                ZStack {
-                    Circle()
-                        .fill(accent.opacity(0.16))
-                    Image("LittleSpudMascot")
-                        .resizable()
-                        .scaledToFit()
-                        .padding(5)
-                }
-                .frame(width: 40, height: 40)
-                .overlay(
-                    Circle()
-                        .stroke(accent.opacity(0.28), lineWidth: 1)
+        VStack(alignment: .leading, spacing: 0) {
+            if !message.attachments.isEmpty {
+                MediaAttachmentGrid(
+                    attachments: message.attachments,
+                    notificationCaption: NotificationMediaCaption(title: title, detail: bodyText == title ? "" : bodyText)
                 )
+            }
+            HStack(spacing: 11) {
+                if message.attachments.isEmpty {
+                Image(systemName: isUrgent ? "exclamationmark.triangle.fill" : "bell.fill")
+                    .font(AppTheme.font(14))
+                    .foregroundStyle(accent)
+                    .frame(width: 38, height: 38)
+                    .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isUrgent ? "Urgent Tater alert" : "Tater alert")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(accent)
-                        .textCase(.uppercase)
-                        .tracking(0.65)
-                    Text(timestamp)
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.muted)
+                    Text(title)
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !bodyText.isEmpty && bodyText != title {
+                        Text(bodyText)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
+                            .lineLimit(3)
+                    }
                 }
 
                 Spacer(minLength: 8)
-
-                Image(systemName: isUrgent ? "exclamationmark.triangle.fill" : "bell.fill")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(accent)
-                    .frame(width: 30, height: 30)
-                    .background(accent.opacity(0.12), in: Circle())
-                    .accessibilityHidden(true)
+                Text(timestamp)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
             }
-
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [accent.opacity(0.55), AppTheme.line, Color.clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(height: 1)
-
-            VStack(alignment: .leading, spacing: 7) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if !bodyText.isEmpty && bodyText != title {
-                    Text(bodyText)
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.text.opacity(0.88))
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            .padding(12)
 
             if let faceIDSummary {
                 HStack(spacing: 8) {
@@ -1330,9 +1584,9 @@ private struct NotificationCard: View {
                             ? "person.crop.circle.badge.checkmark"
                             : "person.crop.circle.badge.questionmark"
                     )
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(AppTheme.font(16))
                     Text(faceIDSummary)
-                        .font(.caption.weight(.semibold))
+                        .font(AppTheme.font(10))
                         .lineLimit(2)
                     Spacer(minLength: 0)
                 }
@@ -1345,32 +1599,18 @@ private struct NotificationCard: View {
                         .stroke(faceIDAccent.opacity(0.24), lineWidth: 1)
                 )
                 .accessibilityLabel("Face ID: \(faceIDSummary)")
-            }
-
-            if !message.attachments.isEmpty {
-                MediaAttachmentGrid(attachments: message.attachments, compact: true)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [
-                    accent.opacity(isUrgent ? 0.17 : 0.12),
-                    AppTheme.panelRaised,
-                    AppTheme.panel,
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 19)
-        )
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
-            RoundedRectangle(cornerRadius: 19)
-                .stroke(accent.opacity(isUrgent ? 0.52 : 0.25), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(isUrgent ? accent.opacity(0.48) : palette.line, lineWidth: 1)
         )
-        .shadow(color: accent.opacity(0.08), radius: 12, y: 5)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: message.attachments.isEmpty ? .combine : .contain)
     }
 }
 
@@ -1446,120 +1686,175 @@ private struct HomeOverviewStat: Identifiable {
     }
 }
 
-private struct HomeOverviewCard: View {
-    let stats: [HomeOverviewStat]
-    @State private var selectedStat: HomeOverviewStat?
-
-    private var prioritizedStats: [HomeOverviewStat] {
-        stats.enumerated().sorted { lhs, rhs in
-            let lhsPriority = priority(for: lhs.element)
-            let rhsPriority = priority(for: rhs.element)
-            return lhsPriority == rhsPriority ? lhs.offset < rhs.offset : lhsPriority < rhsPriority
-        }.map(\.element)
+private func homeOverviewPriority(_ stat: HomeOverviewStat) -> Int {
+    switch stat.id {
+    case "leak": return 0
+    case "doors": return 1
+    case "locks": return 2
+    case let id where id.hasPrefix("temperature-"): return 3
+    case "humidity": return 4
+    case "lights": return 5
+    case "fans": return 6
+    case "motion": return 7
+    default: return 8
     }
+}
 
-    private var hasSafetyAlert: Bool {
-        stats.contains { ["leak", "doors", "locks"].contains($0.id) }
-    }
+private func homeUpdateAge(_ date: Date) -> String {
+    let minutes = Int(max(0, min(3_650 * 86_400, Date().timeIntervalSince(date))) / 60)
+    if minutes < 1 { return "Just now" }
+    if minutes < 60 { return "\(minutes) min ago" }
+    if minutes < 1_440 { return "\(minutes / 60) hr ago" }
+    let days = minutes / 1_440
+    return "\(days) day\(days == 1 ? "" : "s") ago"
+}
 
-    private var hasMotion: Bool {
-        stats.contains { $0.id == "motion" }
-    }
+private struct HomeAttentionBanner: View {
+    @Environment(\.taterPalette) private var palette
+    let stat: HomeOverviewStat
+    let onSelect: () -> Void
 
-    private var statusTitle: String {
-        if hasSafetyAlert { return "Attention" }
-        if hasMotion { return "Activity" }
-        return "Live"
-    }
-
-    private var statusColor: Color {
-        hasSafetyAlert ? AppTheme.danger : (hasMotion ? AppTheme.accent2 : AppTheme.green)
+    private var title: String {
+        if stat.id == "leak" { return "Leak detected" }
+        if stat.id == "doors", stat.value == "1",
+           stat.contributors.first?.controlCategoryID == "garage_door" {
+            return "Garage door is open"
+        }
+        return "\(stat.value) \(stat.label)"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        Button(action: onSelect) {
             HStack(spacing: 10) {
-                Image(systemName: "house.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(AppTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Home snapshot")
-                        .font(.subheadline.weight(.bold))
-                    Text(hasSafetyAlert ? "Check the highlighted items" : "Live from your Tater")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
+                Image(systemName: "exclamationmark.triangle")
+                    .font(AppTheme.font(17))
+                    .foregroundStyle(palette.danger)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(AppTheme.font(14).weight(.semibold))
+                        .foregroundStyle(palette.text)
+                    Text(stat.contributors.first.map {
+                        stat.contributors.count == 1 ? $0.roomName : "\(stat.contributors.count) groups · See details"
+                    } ?? "View details")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
                 }
-
-                Spacer(minLength: 8)
-
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 6, height: 6)
-                    Text(statusTitle)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(statusColor)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(statusColor.opacity(0.11), in: Capsule())
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
+                    .accessibilityHidden(true)
             }
+            .padding(11)
+            .frame(minHeight: 50)
+            .background(palette.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(palette.danger.opacity(0.32), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8)
-                ],
-                spacing: 8
-            ) {
-                ForEach(prioritizedStats) { stat in
-                    if stat.contributors.isEmpty {
-                        HomeOverviewMetric(stat: stat)
-                    } else {
-                        Button {
-                            selectedStat = stat
-                        } label: {
-                            HomeOverviewMetric(stat: stat, showsInfo: true)
+private struct HomeBriefCard: View {
+    @Environment(\.taterPalette) private var palette
+    let brief: LittleSpudHomeBrief
+    @State private var expanded = false
+
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 0..<12: return "Good morning."
+        case 12..<18: return "Good afternoon."
+        default: return "Good evening."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Label("HOME BRIEF", systemImage: "sparkles")
+                    .font(AppTheme.font(10).weight(.semibold))
+                    .tracking(0.9)
+                    .foregroundStyle(palette.accent2)
+                Spacer()
+                if let updatedAt = brief.updatedAt {
+                    let age = homeUpdateAge(updatedAt)
+                    Text("Generated \(age == "Just now" ? "just now" : age)")
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
+                }
+            }
+            Text(greeting)
+                .font(AppTheme.font(29))
+                .foregroundStyle(palette.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(brief.text)
+                .font(AppTheme.font(14))
+                .foregroundStyle(palette.text)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !brief.sections.isEmpty {
+                Rectangle().fill(palette.line).frame(height: 1)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "text.alignleft")
+                            .foregroundStyle(palette.accent2)
+                        Text(brief.sections.map(\.title).joined(separator: " & "))
+                        Spacer()
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .foregroundStyle(palette.muted)
+                    }
+                    .font(AppTheme.font(12))
+                    .foregroundStyle(palette.text)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+
+                if expanded {
+                    ForEach(brief.sections) { section in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(section.title)
+                                .font(AppTheme.font(12).weight(.semibold))
+                                .foregroundStyle(palette.text)
+                            Text(section.text)
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Shows more details")
                     }
                 }
             }
         }
-        .padding(13)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.panelRaised, AppTheme.panel],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 18)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(AppTheme.accent.opacity(0.2), lineWidth: 1)
-        )
-        .accessibilityElement(children: .contain)
-        .sheet(item: $selectedStat) { stat in
-            HomeOverviewDetailsSheet(stat: stat)
-        }
+        .padding(.horizontal, 13)
+        .padding(.top, 13)
+        .padding(.bottom, brief.sections.isEmpty || expanded ? 13 : 2)
+        .background(palette.accent.opacity(0.075), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.accent.opacity(0.25), lineWidth: 1))
     }
+}
 
-    private func priority(for stat: HomeOverviewStat) -> Int {
-        switch stat.id {
-        case "leak": return 0
-        case "doors": return 1
-        case "locks": return 2
-        case "motion": return 3
-        case "lights": return 4
-        case "fans": return 5
-        case let id where id.hasPrefix("temperature-"): return 6
-        case "humidity": return 7
-        default: return 8
+private struct HomeOverviewCard: View {
+    let stats: [HomeOverviewStat]
+    let onSelect: (HomeOverviewStat) -> Void
+
+    var body: some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+            spacing: 8
+        ) {
+            ForEach(stats) { stat in
+                if stat.contributors.isEmpty {
+                    HomeOverviewMetric(stat: stat)
+                } else {
+                    Button { onSelect(stat) } label: { HomeOverviewMetric(stat: stat) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows more details")
+                }
+            }
         }
     }
 }
@@ -1630,44 +1925,55 @@ private struct PillFlowLayout: Layout {
 }
 
 private struct HomeOverviewMetric: View {
+    @Environment(\.taterPalette) private var palette
     let stat: HomeOverviewStat
-    var showsInfo = false
+
+    private var label: String {
+        switch stat.id {
+        case "temperature-indoor": return "Avg. indoor temp"
+        case "temperature-outdoor": return "Avg. outdoor temp"
+        case "humidity": return "Avg. humidity"
+        case "lights": return "Lights"
+        case "fans":
+            if stat.contributors.count == 1, let room = stat.contributors.first?.roomName {
+                return "Fans · \(room)"
+            }
+            return "Fans"
+        default: return stat.label
+        }
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: stat.symbol)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(stat.color)
-                .frame(width: 27, height: 27)
-                .background(stat.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(stat.value)
-                    .font(.subheadline.monospacedDigit().weight(.bold))
+            Image(systemName: stat.id == "temperature-indoor" ? "thermometer.medium" : stat.symbol)
+                .font(AppTheme.font(16))
+                .foregroundStyle(palette.accent2)
+                .frame(width: 23)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(["lights", "fans"].contains(stat.id) ? "\(stat.value) on" : stat.value)
+                    .font(AppTheme.font(16).weight(.semibold)).monospacedDigit()
                     .lineLimit(1)
-                Text(stat.label)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AppTheme.muted)
+                    .minimumScaleFactor(0.8)
+                Text(label)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if showsInfo {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(AppTheme.muted)
-            }
         }
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 53, alignment: .leading)
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(stat.color.opacity(0.16), lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 }
 
 private struct HomeOverviewDetailsSheet: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @Environment(\.dismiss) private var dismiss
     let stat: HomeOverviewStat
@@ -1726,35 +2032,50 @@ private struct HomeOverviewDetailsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(displayLabel.capitalized).font(AppTheme.font(15))
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark").font(AppTheme.font(16))
+                                .foregroundStyle(palette.muted)
+                                .frame(width: 38, height: 38)
+                                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close home details")
+                    }
                     HStack(spacing: 13) {
                         Image(systemName: stat.symbol)
-                            .font(.system(size: 22, weight: .semibold))
+                            .font(AppTheme.font(22))
                             .foregroundStyle(stat.color)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 46, height: 46)
                             .background(stat.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 13))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(displayValue)
-                                .font(.system(size: 25, weight: .bold, design: .rounded))
+                                .font(AppTheme.font(16))
                                 .monospacedDigit()
                             Text(displayLabel.capitalized)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(10))
+                                .foregroundStyle(palette.muted)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
 
                     if !liveThermostats.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(liveThermostats.count == 1 ? "Thermostat" : "Thermostats")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(10))
+                                .foregroundStyle(palette.muted)
                                 .textCase(.uppercase)
                                 .tracking(0.7)
                             ForEach(liveThermostats, id: \.reference.id) { item in
                                 if liveThermostats.count > 1 {
                                     Text(item.reference.roomName)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(AppTheme.muted)
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(palette.muted)
                                 }
                                 HomeControlCard(
                                     roomID: item.reference.roomID,
@@ -1769,8 +2090,8 @@ private struct HomeOverviewDetailsSheet: View {
                             ? "\(includedContributorCount) reading\(includedContributorCount == 1 ? "" : "s") used"
                             : "\(stat.contributors.count) contributing room\(stat.contributors.count == 1 ? "" : "s")"
                     )
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
                         .textCase(.uppercase)
                         .tracking(0.7)
 
@@ -1796,25 +2117,15 @@ private struct HomeOverviewDetailsSheet: View {
                         }
                     }
                 }
-                .padding(18)
+                .padding(15)
             }
-            .background(Color.clear)
-            .navigationTitle(displayLabel.capitalized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .foregroundStyle(AppTheme.accent2)
-                }
-            }
+            .background(palette.panel)
+            .toolbar(.hidden, for: .navigationBar)
         }
         .background(Color.clear)
         .modifier(HomeOverviewSheetPresentation())
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
     }
 
     @ViewBuilder
@@ -1825,8 +2136,8 @@ private struct HomeOverviewDetailsSheet: View {
         if !contributors.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
                 Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .textCase(.uppercase)
                     .tracking(0.7)
                 ForEach(contributors) { contributor in
@@ -1841,38 +2152,22 @@ private struct HomeOverviewDetailsSheet: View {
 }
 
 private struct HomeOverviewSheetPresentation: ViewModifier {
+    @Environment(\.taterPalette) private var palette
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 16.4, *) {
             content
-                .presentationBackground {
-                    HomeOverviewSheetGlassBackground()
-                }
-                .presentationCornerRadius(30)
+                .presentationBackground(palette.panel)
+                .presentationCornerRadius(22)
         } else {
             content
         }
     }
 }
 
-private struct HomeOverviewSheetGlassBackground: View {
-    @ViewBuilder
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Color.clear
-                .glassEffect(
-                    .regular.tint(AppTheme.background.opacity(0.14)),
-                    in: Rectangle()
-                )
-        } else {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(AppTheme.background.opacity(0.28))
-        }
-    }
-}
 
 private struct HomeOverviewLightControlRow: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let contributor: HomeOverviewContributor
     @State private var brightnessPreview: Double?
@@ -1901,16 +2196,18 @@ private struct HomeOverviewLightControlRow: View {
             )
             let supportsBrightness = control.category.supportsBrightness
                 && control.category.supports("set_brightness")
+            let supportsAppearance = control.category.supports("set_color")
+                || control.category.supports("set_color_temperature")
             let shownBrightness = brightnessPreview ?? control.category.brightness
-            VStack(spacing: supportsBrightness ? 8 : 0) {
+            VStack(spacing: supportsBrightness || supportsAppearance ? 8 : 0) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(contributor.roomName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.text)
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(palette.text)
                         Text(contributor.sourceName)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
                     }
                     Spacer(minLength: 10)
                     VStack(alignment: .trailing, spacing: 4) {
@@ -1920,12 +2217,12 @@ private struct HomeOverviewLightControlRow: View {
                                 : "\(onCount) of \(max(onCount, control.category.count)) on"
                         )
                             .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(anyOn ? AppTheme.accent2 : AppTheme.muted)
+                            .foregroundStyle(anyOn ? palette.accent2 : palette.muted)
                         HStack(spacing: 5) {
                             if busy {
                                 ProgressView()
                                     .controlSize(.small)
-                                    .tint(AppTheme.accent2)
+                                    .tint(palette.accent2)
                             } else {
                                 Image(systemName: "power")
                             }
@@ -1937,8 +2234,8 @@ private struct HomeOverviewLightControlRow: View {
                                     .monospacedDigit()
                             }
                         }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                     }
                 }
                 .contentShape(Rectangle())
@@ -1953,8 +2250,8 @@ private struct HomeOverviewLightControlRow: View {
                 if supportsBrightness {
                     HStack(spacing: 9) {
                         Image(systemName: "sun.min.fill")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(9))
+                            .foregroundStyle(palette.muted)
                         Slider(
                             value: brightnessBinding(category: control.category),
                             in: 1...100,
@@ -1968,24 +2265,25 @@ private struct HomeOverviewLightControlRow: View {
                                 value: brightnessPreview
                             )
                         }
-                        .tint(AppTheme.accent2)
+                        .tint(palette.accent2)
                         .controlSize(.small)
                         .disabled(busy)
                         Image(systemName: "sun.max.fill")
-                            .font(.caption2)
-                            .foregroundStyle(AppTheme.accent2)
+                            .font(AppTheme.font(9))
+                            .foregroundStyle(palette.accent2)
                     }
                     .accessibilityLabel("\(contributor.roomName) brightness")
                     .accessibilityValue(
                         "\(Int((shownBrightness ?? 50).rounded())) percent"
                     )
                 }
+                HomeLightAppearanceControls(roomID: control.roomID, category: control.category, disabled: busy)
             }
             .padding(13)
-            .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+            .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
             .overlay(
                 RoundedRectangle(cornerRadius: 14)
-                    .stroke(anyOn ? AppTheme.accent2.opacity(0.35) : AppTheme.line, lineWidth: 1)
+                    .stroke(anyOn ? palette.accent2.opacity(0.35) : palette.line, lineWidth: 1)
             )
             .onChange(of: busy) { isBusy in
                 if !isBusy {
@@ -2009,7 +2307,7 @@ private struct HomeOverviewLightControlRow: View {
         } else {
             HomeOverviewContributorRow(
                 contributor: contributor,
-                color: AppTheme.accent2
+                color: palette.accent2
             )
         }
     }
@@ -2029,6 +2327,7 @@ private struct HomeOverviewLightControlRow: View {
 }
 
 private struct HomeOverviewContributorRow: View {
+    @Environment(\.taterPalette) private var palette
     let contributor: HomeOverviewContributor
     let color: Color
 
@@ -2036,38 +2335,42 @@ private struct HomeOverviewContributorRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(contributor.roomName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.font(12))
                 Text(contributor.sourceName)
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                 if contributor.reportedValue != contributor.usedValue {
                     Text("Reported \(contributor.reportedValue)")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                 }
                 if !contributor.included {
                     Text("Not included in this average")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                 }
             }
             Spacer(minLength: 10)
             Text(contributor.usedValue)
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(contributor.included ? color : AppTheme.muted)
+                .foregroundStyle(contributor.included ? color : palette.muted)
         }
         .padding(13)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
         .opacity(contributor.included ? 1 : 0.68)
     }
 }
 
 private struct HomeRoomsView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedRoomID: String?
+    @State private var selectedOverview: HomeOverviewStat?
 
     private var overviewStats: [HomeOverviewStat] {
         let outdoorRoomIDs = Set(
@@ -2078,18 +2381,70 @@ private struct HomeRoomsView: View {
         return homeOverviewStats(
             model.homeRooms,
             temperaturePreference: model.temperatureUnitPreference,
-            outdoorRoomIDs: outdoorRoomIDs
-        )
+            outdoorRoomIDs: outdoorRoomIDs,
+            palette: palette
+        ).enumerated().sorted { lhs, rhs in
+            let left = homeOverviewPriority(lhs.element)
+            let right = homeOverviewPriority(rhs.element)
+            return left == right ? lhs.offset < rhs.offset : left < right
+        }.map(\.element)
     }
 
     var body: some View {
+        let stats = overviewStats
+        let alert = stats.first { ["leak", "doors", "locks"].contains($0.id) }
+        let metrics = stats.filter { $0.id != alert?.id }
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(palette.muted)
+                        Spacer(minLength: 0)
+                        if model.isDemoMode {
+                            Text("Sample data")
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.muted)
+                        }
+                        Button {
+                            model.refreshHome(force: true)
+                        } label: {
+                            Group {
+                                if model.homeLoading {
+                                    ProgressView().tint(palette.accent2)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                            }
+                            .font(AppTheme.font(14))
+                            .foregroundStyle(palette.muted)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Refresh Home")
+                    }
+
                     if !model.homeError.isEmpty {
                         HomeErrorBanner(message: model.homeError) {
                             model.refreshHome(force: true)
                         }
+                    }
+
+                    if let alert {
+                        HomeAttentionBanner(stat: alert) {
+                            let ids = Set(alert.contributors.compactMap(\.controlRoomID))
+                            if ids.count == 1, let id = ids.first {
+                                selectedRoomID = id
+                            } else {
+                                selectedOverview = alert
+                            }
+                        }
+                    }
+
+                    if let brief = model.homeSnapshot.brief {
+                        HomeBriefCard(brief: brief)
                     }
 
                     if model.homeLoading && model.homeRooms.isEmpty {
@@ -2097,34 +2452,92 @@ private struct HomeRoomsView: View {
                     } else if model.homeRooms.isEmpty {
                         EmptyHomeView()
                     } else {
-                        if !overviewStats.isEmpty {
-                            HomeOverviewCard(stats: overviewStats)
-                        }
-                        ForEach(model.homeRooms) { room in
-                            NavigationLink {
-                                HomeRoomDetailView(roomID: room.id)
-                            } label: {
-                                HomeRoomCard(room: room)
+                        if !metrics.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("LIVE FROM YOUR TATER")
+                                        .font(AppTheme.font(10).weight(.semibold))
+                                        .tracking(0.9)
+                                        .foregroundStyle(palette.accent2)
+                                    Spacer()
+                                    Text(homeUpdateAge(model.homeSnapshot.readingsUpdatedAt))
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(palette.muted)
+                                }
+                                .accessibilityAddTraits(.isHeader)
+                                HomeOverviewCard(stats: metrics) { selectedOverview = $0 }
                             }
-                            .buttonStyle(.plain)
                         }
+                        HStack {
+                            Text("Rooms")
+                                .font(AppTheme.font(20))
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Text("\(model.homeRooms.count) room\(model.homeRooms.count == 1 ? "" : "s")")
+                                .font(AppTheme.font(11))
+                                .foregroundStyle(palette.muted)
+                        }
+                        .padding(.top, 2)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(model.homeRooms.enumerated()), id: \.element.id) { index, room in
+                                Button {
+                                    selectedRoomID = room.id
+                                } label: {
+                                    HomeRoomCard(room: room)
+                                }
+                                .buttonStyle(.plain)
+                                if index < model.homeRooms.count - 1 {
+                                    Rectangle().fill(palette.line).frame(height: 1)
+                                }
+                            }
+                        }
+                        .background(palette.panel, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
 
                     Color.clear.frame(height: 28)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 18)
+                .padding(.bottom, 14)
             }
-            .background(AppTheme.background)
+            .background(palette.background)
             .toolbar(.hidden, for: .navigationBar)
         }
         .onAppear {
             model.refreshHome()
+#if DEBUG
+            if ProcessInfo.processInfo.environment["LITTLE_SPUD_PREVIEW_ROOM"] == "1" {
+                selectedRoomID = model.homeRooms.first?.id
+            }
+#endif
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active, !model.isDemoMode else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
+                model.refreshHomeWhileVisible()
+            }
+        }
+        .sheet(item: $selectedOverview) { stat in
+            HomeOverviewDetailsSheet(stat: stat)
+        }
+        .sheet(isPresented: Binding(get: { selectedRoomID != nil }, set: { if !$0 { selectedRoomID = nil } })) {
+            if let roomID = selectedRoomID {
+                NavigationStack {
+                    HomeRoomDetailView(roomID: roomID)
+                }
+                .environmentObject(model)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
         }
     }
 }
 
 private struct HomeRoomCard: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let room: LittleSpudHomeRoom
 
@@ -2152,61 +2565,53 @@ private struct HomeRoomCard: View {
         }
     }
 
-    var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(AppTheme.accent.opacity(0.14))
-                Image(systemName: roomIcon)
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent2)
-            }
-            .frame(width: 54, height: 54)
+    private var temperature: String? {
+        guard let category = room.categories.first(where: {
+            ["temperature", "climate"].contains($0.id) && $0.currentTemperature != nil
+        }), let current = category.currentTemperature else { return nil }
+        let unit = model.temperatureUnitPreference.resolvedUnit(reportedUnit: category.temperatureUnit)
+        return homeTemperatureDisplay(
+            homeConvertTemperature(current, from: category.temperatureUnit, to: unit),
+            unit: unit
+        )
+    }
 
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    Text(room.name)
-                        .font(.headline)
-                    Text("\(room.deviceCount)")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(AppTheme.muted)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.white.opacity(0.06), in: Capsule())
-                }
-                if displaySummary.isEmpty {
-                    Text("Connected devices ready")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.muted)
-                } else {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(displaySummary.prefix(3).enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                }
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: roomIcon)
+                .font(AppTheme.font(17))
+                .foregroundStyle(palette.accent2)
+                .frame(width: 40, height: 40)
+                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 11))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(room.name)
+                    .font(AppTheme.font(12))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                Text(displaySummary.isEmpty ? "Connected devices ready" : displaySummary.prefix(2).joined(separator: " · "))
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 2) {
+                if let temperature {
+                    Text(temperature.replacingOccurrences(of: "F", with: "").replacingOccurrences(of: "C", with: ""))
+                        .font(AppTheme.font(12)).monospacedDigit()
+                        .foregroundStyle(palette.accent2)
+                }
+                Text("\(room.deviceCount) device\(room.deviceCount == 1 ? "" : "s")")
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
+            }
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(AppTheme.muted)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.muted)
         }
-        .padding(15)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.panelRaised, AppTheme.panel],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 18)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(AppTheme.line, lineWidth: 1)
-        )
+        .padding(.horizontal, 12)
+        .frame(minHeight: 67)
     }
 
     private var roomIcon: String {
@@ -2222,6 +2627,7 @@ private struct HomeRoomCard: View {
 }
 
 private struct HomeRoomDetailView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @Environment(\.dismiss) private var dismiss
     let roomID: String
@@ -2232,11 +2638,15 @@ private struct HomeRoomDetailView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 4) {
+                            Text("ROOM CONTROLS")
+                                .font(AppTheme.font(9))
+                                .tracking(1.1)
+                                .foregroundStyle(palette.accent2)
                             Text(room.name)
-                                .font(.system(size: 30, weight: .bold))
+                                .font(AppTheme.font(24))
                             Text("\(room.deviceCount) connected device\(room.deviceCount == 1 ? "" : "s")")
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -2249,8 +2659,8 @@ private struct HomeRoomDetailView: View {
                         if !room.sensors.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("At a glance")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AppTheme.muted)
+                                    .font(AppTheme.font(10))
+                                    .foregroundStyle(palette.muted)
                                     .textCase(.uppercase)
                                     .tracking(0.8)
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -2267,8 +2677,8 @@ private struct HomeRoomDetailView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 if !room.controls.isEmpty {
                                     Text("Controls")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(AppTheme.muted)
+                                        .font(AppTheme.font(10))
+                                        .foregroundStyle(palette.muted)
                                         .textCase(.uppercase)
                                         .tracking(0.8)
                                 }
@@ -2282,18 +2692,18 @@ private struct HomeRoomDetailView: View {
                         } else {
                             VStack(spacing: 10) {
                                 Image(systemName: "sensor.fill")
-                                    .font(.system(size: 30))
-                                    .foregroundStyle(AppTheme.accent2)
+                                    .font(AppTheme.font(30))
+                                    .foregroundStyle(palette.accent2)
                                 Text("This room is read-only")
-                                    .font(.headline)
+                                    .font(AppTheme.font(15))
                                 Text("Tater is receiving device status, but no controls are available.")
-                                    .font(.subheadline)
+                                    .font(AppTheme.font(12))
                                     .multilineTextAlignment(.center)
-                                    .foregroundStyle(AppTheme.muted)
+                                    .foregroundStyle(palette.muted)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(24)
-                            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            .background(palette.panel, in: RoundedRectangle(cornerRadius: 18))
                         }
 
                         Color.clear.frame(height: 28)
@@ -2301,32 +2711,43 @@ private struct HomeRoomDetailView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 18)
                 }
-                .background(AppTheme.background)
+                .background(palette.background)
                 .navigationTitle(room.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(.visible, for: .navigationBar)
-                .toolbarBackground(AppTheme.background, for: .navigationBar)
+                .toolbarBackground(palette.background, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(AppTheme.font(14))
+                                .foregroundStyle(palette.muted)
+                        }
+                        .accessibilityLabel("Close room controls")
+                    }
+                }
             } else {
                 VStack(spacing: 12) {
                     Image(systemName: "house.slash")
-                        .font(.system(size: 36))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(36))
+                        .foregroundStyle(palette.muted)
                     Text("Room no longer available")
-                        .font(.headline)
+                        .font(AppTheme.font(15))
                     Button("Back to rooms") {
                         dismiss()
                     }
-                    .foregroundStyle(AppTheme.accent2)
+                    .foregroundStyle(palette.accent2)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AppTheme.background)
+                .background(palette.background)
             }
         }
     }
 }
 
 private struct HomeCameraSection: View {
+    @Environment(\.taterPalette) private var palette
     let roomID: String
     let category: LittleSpudHomeCategory
 
@@ -2334,14 +2755,14 @@ private struct HomeCameraSection: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 9) {
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppTheme.accent2)
+                    .font(AppTheme.font(15))
+                    .foregroundStyle(palette.accent2)
                 Text(category.name)
-                    .font(.headline)
+                    .font(AppTheme.font(15))
                 Spacer()
                 Text("\(category.count)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Color.white.opacity(0.06), in: Capsule())
@@ -2350,14 +2771,14 @@ private struct HomeCameraSection: View {
             if category.cameraPreviews.isEmpty {
                 HStack(spacing: 11) {
                     Image(systemName: "camera.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(24))
+                        .foregroundStyle(palette.muted)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Snapshots unavailable")
-                            .font(.subheadline.weight(.semibold))
+                            .font(AppTheme.font(12))
                         Text("This camera integration reports status but does not provide snapshots yet.")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
                     }
                 }
                 .padding(.vertical, 10)
@@ -2368,15 +2789,16 @@ private struct HomeCameraSection: View {
             }
         }
         .padding(15)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 18))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 }
 
 private struct HomeCameraSnapshotCard: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let roomID: String
     let camera: LittleSpudCameraPreview
@@ -2395,7 +2817,7 @@ private struct HomeCameraSnapshotCard: View {
 
     var body: some View {
         ZStack {
-            AppTheme.panelRaised
+            palette.panelRaised
 
             if let snapshot {
                 Image(uiImage: snapshot)
@@ -2405,15 +2827,15 @@ private struct HomeCameraSnapshotCard: View {
                 VStack(spacing: 8) {
                     if loading {
                         ProgressView()
-                            .tint(AppTheme.accent2)
+                            .tint(palette.accent2)
                     } else {
                         Image(systemName: error.isEmpty ? "camera.fill" : "exclamationmark.triangle.fill")
-                            .font(.system(size: 28))
-                            .foregroundStyle(error.isEmpty ? AppTheme.muted : AppTheme.danger)
+                            .font(AppTheme.font(28))
+                            .foregroundStyle(error.isEmpty ? palette.muted : palette.danger)
                     }
                     Text(error.isEmpty ? "Loading snapshot…" : "Snapshot unavailable")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
                 }
             }
 
@@ -2445,7 +2867,7 @@ private struct HomeCameraSnapshotCard: View {
                 Spacer()
                 HStack {
                     Label(camera.label, systemImage: "camera.fill")
-                        .font(.caption.weight(.semibold))
+                        .font(AppTheme.font(10))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
@@ -2453,8 +2875,8 @@ private struct HomeCameraSnapshotCard: View {
                     Spacer()
                     if !error.isEmpty && snapshot != nil {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.danger)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.danger)
                             .padding(7)
                             .background(Color.black.opacity(0.52), in: Circle())
                             .accessibilityLabel("The last snapshot refresh failed")
@@ -2468,7 +2890,7 @@ private struct HomeCameraSnapshotCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
         .task(id: "\(roomID)|\(camera.id)") {
             while !Task.isCancelled {
@@ -2485,6 +2907,7 @@ private struct HomeCameraSnapshotCard: View {
 }
 
 private struct HomeSensorCard: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let category: LittleSpudHomeCategory
 
@@ -2510,29 +2933,30 @@ private struct HomeSensorCard: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 Image(systemName: homeCategorySymbol(category))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(homeCategoryColor(category))
+                    .font(AppTheme.font(15))
+                    .foregroundStyle(homeCategoryColor(category, palette: palette))
                 Text(category.name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
             Text(displaySummary)
-                .font(.headline)
+                .font(AppTheme.font(15))
                 .lineLimit(1)
         }
         .frame(minWidth: 128, alignment: .leading)
         .padding(13)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct HomeControlCard: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let roomID: String
     let category: LittleSpudHomeCategory
@@ -2575,28 +2999,28 @@ private struct HomeControlCard: View {
             HStack(spacing: 13) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(homeCategoryColor(category).opacity(0.14))
+                        .fill(homeCategoryColor(category, palette: palette).opacity(0.14))
                     Image(systemName: homeCategorySymbol(category))
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(homeCategoryColor(category))
+                        .font(AppTheme.font(22))
+                        .foregroundStyle(homeCategoryColor(category, palette: palette))
                 }
                 .frame(width: 48, height: 48)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(displayName)
-                        .font(.headline)
+                        .font(AppTheme.font(15))
                     Text(displaySummary)
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.muted)
                 }
                 Spacer(minLength: 8)
                 if busy {
                     ProgressView()
-                        .tint(AppTheme.accent2)
+                        .tint(palette.accent2)
                 } else {
                     Text("\(category.count)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .background(Color.white.opacity(0.06), in: Capsule())
@@ -2615,6 +3039,7 @@ private struct HomeControlCard: View {
                 if category.supportsBrightness {
                     HomeBrightnessControl(roomID: roomID, category: category, disabled: busy)
                 }
+                HomeLightAppearanceControls(roomID: roomID, category: category, disabled: busy)
             case "power":
                 HomePowerButton(
                     isOn: category.state == "on",
@@ -2674,15 +3099,16 @@ private struct HomeControlCard: View {
             }
         }
         .padding(15)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 18))
         .overlay(
             RoundedRectangle(cornerRadius: 18)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 }
 
 private struct HomePowerButton: View {
+    @Environment(\.taterPalette) private var palette
     let isOn: Bool
     let mixed: Bool
     let disabled: Bool
@@ -2698,15 +3124,15 @@ private struct HomePowerButton: View {
                 Image(systemName: "power")
                     .font(.system(size: 14, weight: .bold))
                 Text(active ? "Turn Off" : "Turn On")
-                    .font(.subheadline.weight(.semibold))
+                    .font(AppTheme.font(12))
             }
-            .foregroundStyle(active ? AppTheme.background : AppTheme.text)
+            .foregroundStyle(active ? palette.background : palette.text)
             .frame(maxWidth: .infinity)
             .frame(height: 42)
-            .background(active ? AppTheme.accent2 : AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+            .background(active ? palette.accent2 : palette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(active ? Color.clear : AppTheme.line, lineWidth: 1)
+                    .stroke(active ? Color.clear : palette.line, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -2715,7 +3141,147 @@ private struct HomePowerButton: View {
     }
 }
 
+private struct HomeLightAppearanceControls: View {
+    @Environment(\.taterPalette) private var palette
+    @EnvironmentObject private var model: LittleSpudViewModel
+    let roomID: String
+    let category: LittleSpudHomeCategory
+    let disabled: Bool
+
+    private enum Editor: String, Identifiable {
+        case color, white
+        var id: String { rawValue }
+        var title: String { self == .color ? "Color" : "White tone" }
+        var action: String { self == .color ? "set_color" : "set_color_temperature" }
+        var symbol: String { self == .color ? "paintpalette" : "sun.max" }
+    }
+
+    @State private var editor: Editor?
+    @State private var colorDraft = Color.orange
+    @State private var kelvinDraft = 3_500.0
+
+    private var whiteRange: ClosedRange<Double> {
+        let low = category.minColorTempKelvin
+        let high = category.maxColorTempKelvin
+        guard low < high else { return 2700...6500 }
+        return Double(low)...Double(high)
+    }
+
+    private var draftRGB: LittleSpudLightColor? {
+        var red = CGFloat.zero
+        var green = CGFloat.zero
+        var blue = CGFloat.zero
+        guard UIColor(colorDraft).getRed(&red, green: &green, blue: &blue, alpha: nil) else { return nil }
+        return LittleSpudLightColor(channels: [red, green, blue].map {
+            Int((max(0, min(1, $0)) * 255).rounded())
+        })
+    }
+
+    private var choices: [Editor] {
+        [Editor.color, .white].filter { category.supports($0.action) }
+    }
+
+    var body: some View {
+        if !choices.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(choices) { choice in
+                    Button {
+                        if choice == .color {
+                            if let rgb = category.rgbColor {
+                                colorDraft = Color(red: Double(rgb.red) / 255, green: Double(rgb.green) / 255, blue: Double(rgb.blue) / 255)
+                            } else {
+                                colorDraft = TaterTheme.tater.palette.accent2
+                            }
+                        } else {
+                            kelvinDraft = min(whiteRange.upperBound, max(whiteRange.lowerBound, Double(category.colorTempKelvin ?? 3500)))
+                        }
+                        editor = choice
+                    } label: {
+                        Label(choice.title, systemImage: choice.symbol)
+                            .font(AppTheme.font(12))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(palette.panelStrong, in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(palette.accent2)
+                    .disabled(disabled)
+                }
+            }
+            .sheet(item: $editor) { choice in
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text(choice.title)
+                            .font(AppTheme.font(22))
+                        Spacer()
+                        Button("Cancel") { editor = nil }
+                            .font(AppTheme.font(13))
+                            .foregroundStyle(palette.muted)
+                    }
+                    let count = choice == .color ? category.colorLightCount : category.whiteLightCount
+                    if count > 0 && count < category.count {
+                        Text("Applies to \(count) of \(category.count) lights in this room.")
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(palette.muted)
+                    }
+                    if choice == .color {
+                        ColorPicker("Light color", selection: $colorDraft, supportsOpacity: false)
+                            .font(AppTheme.font(14))
+                        if draftRGB == nil {
+                            Text("Use brightness or power to turn lights off.")
+                                .font(AppTheme.font(12))
+                                .foregroundStyle(palette.muted)
+                        }
+                    } else {
+                        whiteToneSlider
+                    }
+                    Button {
+                        model.performHomeAction(
+                            roomID: roomID,
+                            category: category,
+                            action: choice.action,
+                            value: choice == .white ? kelvinDraft.rounded() : nil,
+                            rgbColor: choice == .color ? draftRGB : nil
+                        )
+                        editor = nil
+                    } label: {
+                        Text("Apply")
+                            .font(AppTheme.font(14))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.accent)
+                    .disabled(disabled || (choice == .color && draftRGB == nil))
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .background(palette.background.ignoresSafeArea())
+                .presentationDetents([.medium, .large])
+            }
+        }
+    }
+
+    private var whiteToneSlider: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(Int(kelvinDraft.rounded())) K").monospacedDigit()
+                .font(AppTheme.font(15))
+                .foregroundStyle(palette.text)
+            Slider(value: $kelvinDraft, in: whiteRange)
+                .tint(palette.accent2)
+                .accessibilityLabel("White tone")
+                .accessibilityValue("\(Int(kelvinDraft.rounded())) Kelvin")
+            HStack {
+                Label("Warm", systemImage: "sun.max.fill").foregroundStyle(palette.accent2)
+                Spacer()
+                Label("Cool", systemImage: "sun.max.fill")
+                    .foregroundStyle(palette.isLight ? Color(red: 0.16, green: 0.35, blue: 0.62) : Color(red: 0.63, green: 0.79, blue: 1))
+            }
+            .font(AppTheme.font(12))
+        }
+    }
+}
+
 private struct HomeBrightnessControl: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let roomID: String
     let category: LittleSpudHomeCategory
@@ -2734,12 +3300,12 @@ private struct HomeBrightnessControl: View {
         VStack(spacing: 7) {
             HStack {
                 Label("Brightness", systemImage: "sun.min.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
                 Spacer()
                 Text("\(Int(brightness.rounded()))%")
                     .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(AppTheme.accent2)
+                    .foregroundStyle(palette.accent2)
             }
             Slider(value: $brightness, in: 0...100, step: 1) { editingNow in
                 editing = editingNow
@@ -2752,7 +3318,7 @@ private struct HomeBrightnessControl: View {
                     )
                 }
             }
-            .tint(AppTheme.accent2)
+            .tint(palette.accent2)
             .disabled(disabled)
         }
         .onChange(of: category.brightness) { value in
@@ -2763,6 +3329,7 @@ private struct HomeBrightnessControl: View {
 }
 
 private struct HomeThermostatControl: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let roomID: String
     let category: LittleSpudHomeCategory
@@ -2834,8 +3401,8 @@ private struct HomeThermostatControl: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Current")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
                     Text(homeTemperatureDisplay(currentTemperature, unit: unit))
                         .font(.system(size: 25, weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -2848,8 +3415,8 @@ private struct HomeThermostatControl: View {
                         }
                         VStack(spacing: 1) {
                             Text("Set to")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(AppTheme.muted)
+                                .font(AppTheme.font(9))
+                                .foregroundStyle(palette.muted)
                             Text(homeTemperatureDisplay(targetTemperature, unit: unit))
                                 .font(.headline.monospacedDigit())
                         }
@@ -2861,8 +3428,8 @@ private struct HomeThermostatControl: View {
                 } else if let target = category.targetTemperature {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("Set to")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.muted)
                         Text(homeTemperatureDisplay(target, unit: unit))
                             .font(.headline.monospacedDigit())
                     }
@@ -2885,19 +3452,19 @@ private struct HomeThermostatControl: View {
                                 mode.replacingOccurrences(of: "_", with: " ").capitalized,
                                 systemImage: homeHVACModeSymbol(mode)
                             )
-                            .font(.caption.weight(.semibold))
+                            .font(AppTheme.font(10))
                             .foregroundStyle(
-                                selectedMode == mode ? AppTheme.background : AppTheme.text
+                                selectedMode == mode ? palette.background : palette.text
                             )
                             .padding(.horizontal, 11)
                             .frame(height: 34)
                             .background(
-                                selectedMode == mode ? AppTheme.accent2 : AppTheme.panelRaised,
+                                selectedMode == mode ? palette.accent2 : palette.panelRaised,
                                 in: Capsule()
                             )
                             .overlay(
                                 Capsule().stroke(
-                                    selectedMode == mode ? Color.clear : AppTheme.line,
+                                    selectedMode == mode ? Color.clear : palette.line,
                                     lineWidth: 1
                                 )
                             )
@@ -2926,10 +3493,10 @@ private struct HomeThermostatControl: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(AppTheme.text)
+                .foregroundStyle(palette.text)
                 .frame(width: 34, height: 34)
-                .background(AppTheme.panelRaised, in: Circle())
-                .overlay(Circle().stroke(AppTheme.line, lineWidth: 1))
+                .background(palette.panelRaised, in: Circle())
+                .overlay(Circle().stroke(palette.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -2950,6 +3517,7 @@ private struct HomeThermostatControl: View {
 }
 
 private struct HomeActionButton: View {
+    @Environment(\.taterPalette) private var palette
     let title: String
     let symbol: String
     let selected: Bool
@@ -2959,14 +3527,14 @@ private struct HomeActionButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? AppTheme.background : AppTheme.text)
+                .font(AppTheme.font(12))
+                .foregroundStyle(selected ? palette.background : palette.text)
                 .frame(maxWidth: .infinity)
                 .frame(height: 42)
-                .background(selected ? AppTheme.accent2 : AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+                .background(selected ? palette.accent2 : palette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
-                        .stroke(selected ? Color.clear : AppTheme.line, lineWidth: 1)
+                        .stroke(selected ? Color.clear : palette.line, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)
@@ -2976,34 +3544,36 @@ private struct HomeActionButton: View {
 }
 
 private struct HomeErrorBanner: View {
+    @Environment(\.taterPalette) private var palette
     let message: String
     let retry: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(AppTheme.danger)
+                .foregroundStyle(palette.danger)
             Text(message)
-                .font(.caption)
-                .foregroundStyle(AppTheme.text)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Retry", action: retry)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.accent2)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.accent2)
         }
         .padding(12)
-        .background(AppTheme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 private struct HomeLoadingView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 12) {
             ProgressView()
-                .tint(AppTheme.accent2)
+                .tint(palette.accent2)
             Text("Loading rooms from Tater…")
-                .font(.subheadline)
-                .foregroundStyle(AppTheme.muted)
+                .font(AppTheme.font(12))
+                .foregroundStyle(palette.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 58)
@@ -3011,17 +3581,18 @@ private struct HomeLoadingView: View {
 }
 
 private struct EmptyHomeView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "house.and.flag")
                 .font(.system(size: 44, weight: .light))
-                .foregroundStyle(AppTheme.accent2)
+                .foregroundStyle(palette.accent2)
             Text("No rooms yet.")
-                .font(.headline)
+                .font(AppTheme.font(15))
             Text("Assign rooms to devices in Tater integrations, then refresh this page.")
-                .font(.subheadline)
+                .font(AppTheme.font(12))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(AppTheme.muted)
+                .foregroundStyle(palette.muted)
                 .padding(.horizontal, 18)
         }
         .frame(maxWidth: .infinity)
@@ -3030,63 +3601,228 @@ private struct EmptyHomeView: View {
 }
 
 private struct MusicPlayerView: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
+    @State private var hubSection: MusicHubSection = .listen
     @State private var section: MusicLibrarySection = .search
     @State private var browseSelection: MusicBrowseSelection?
-    @State private var playerExpanded = false
-    @State private var showsPlayers = false
-
-    private let collapsedPlayerHeight: CGFloat = 140
+    @State private var playerOpen = false
+    @State private var playersOpen = false
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .bottom) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
                         if !model.musicError.isEmpty {
                             MusicErrorBanner(message: model.musicError) {
                                 model.refreshMusic(force: true)
                             }
                         }
 
-                        if browseSelection == nil {
-                            MusicLibrarySectionPicker(selection: $section)
-                        }
-                        MusicLibraryContent(
-                            section: $section,
-                            browseSelection: $browseSelection
-                        )
-                        Color.clear.frame(height: 12)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 18)
-                    .padding(.bottom, collapsedPlayerHeight + 12)
-                }
-                .scrollDisabled(playerExpanded)
+                        MusicHubSectionPicker(selection: $hubSection)
 
-                MusicExpandablePlayer(
-                    isExpanded: $playerExpanded,
-                    openPlayers: { showsPlayers = true }
-                )
-                .frame(
-                    height: playerExpanded
-                        ? max(collapsedPlayerHeight, proxy.size.height - 8)
-                        : collapsedPlayerHeight,
-                    alignment: .top
-                )
-                .padding(.horizontal, playerExpanded ? 0 : 10)
-                .animation(.spring(response: 0.34, dampingFraction: 0.86), value: playerExpanded)
+                        switch hubSection {
+                        case .listen:
+                            MusicListenView(openQueue: { hubSection = .queue })
+                        case .library:
+                            if browseSelection == nil {
+                                MusicLibrarySectionPicker(selection: $section)
+                            }
+                            MusicLibraryContent(
+                                section: $section,
+                                browseSelection: $browseSelection
+                            )
+                        case .queue:
+                            MusicQueueLibraryView()
+                        }
+                Color.clear.frame(height: 12)
             }
-            .background(AppTheme.background)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 16)
         }
-        .sheet(isPresented: $showsPlayers) {
-            MusicPlayerDestinationSheet(isPresented: $showsPlayers)
+        .background(palette.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MusicMiniPlayer(openPlayer: { playerOpen = true })
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .padding(.top, 8)
+        }
+        .sheet(isPresented: $playerOpen) {
+            MusicPlayerSheet(openPlayers: {
+                playerOpen = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { playersOpen = true }
+            })
+            .environmentObject(model)
+            .presentationDetents([.height(570), .large])
+            .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $playersOpen) {
+            MusicPlayerDestinationSheet(isPresented: $playersOpen)
                 .environmentObject(model)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .onAppear {
             model.refreshMusic()
+#if DEBUG
+            playerOpen = ProcessInfo.processInfo.environment["LITTLE_SPUD_PREVIEW_PLAYER"] == "1"
+            if ProcessInfo.processInfo.environment["LITTLE_SPUD_PREVIEW_PLAYING"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard model.isDemoMode,
+                          let track = model.musicSnapshot.tracks.first,
+                          let target = model.musicSnapshot.targets.first(where: { !$0.isLocal }) else { return }
+                    model.selectedMusicTargetIDs = [target.id]
+                    model.playMusic(track)
+                }
+            }
+#endif
+        }
+    }
+}
+
+private enum MusicHubSection: String, CaseIterable, Identifiable {
+    case listen = "Listen"
+    case library = "Library"
+    case queue = "Queue"
+    var id: String { rawValue }
+}
+
+private struct MusicHubSectionPicker: View {
+    @Environment(\.taterPalette) private var palette
+    @Binding var selection: MusicHubSection
+
+    var body: some View {
+        HStack(spacing: 18) {
+            ForEach(MusicHubSection.allCases) { item in
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { selection = item }
+                } label: {
+                    Text(item.rawValue)
+                        .font(AppTheme.font(11))
+                        .foregroundStyle(selection == item ? palette.accent2 : palette.muted)
+                        .padding(.top, 8)
+                        .padding(.bottom, 10)
+                        .frame(minHeight: 40)
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(selection == item ? palette.accent2 : .clear).frame(height: 2)
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1).offset(y: 1) }
+    }
+}
+
+private struct MusicListenView: View {
+    @Environment(\.taterPalette) private var palette
+    @EnvironmentObject private var model: LittleSpudViewModel
+    @State private var showsAllPicks = false
+    let openQueue: () -> Void
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .bottom) {
+                MusicSectionHeading(eyebrow: "FOR YOU", title: "Start listening")
+                Spacer()
+                Button(showsAllPicks ? "Show less" : "See all") { showsAllPicks.toggle() }
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.accent2)
+                    .buttonStyle(.plain)
+            }
+            if model.musicSnapshot.recommendations.isEmpty {
+                Text("Your Tater picks will appear after you listen for a while.")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
+                    .padding(.vertical, 24)
+            } else {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                    ForEach(showsAllPicks ? model.musicSnapshot.recommendations : Array(model.musicSnapshot.recommendations.prefix(3))) { recommendation in
+                        MusicRecommendationTile(recommendation: recommendation)
+                    }
+                }
+            }
+            HStack(alignment: .bottom) {
+                MusicSectionHeading(eyebrow: "UP NEXT", title: "Queue")
+                Spacer()
+                Button("Open", action: openQueue)
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.accent2)
+                    .buttonStyle(.plain)
+            }
+            .padding(.top, 17)
+            if model.musicQueue.isEmpty {
+                Text("Choose something from your library to start a queue.")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
+                    .padding(.vertical, 14)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(model.musicQueue.prefix(2).enumerated()), id: \.offset) { index, track in
+                        MusicQueueTrackRow(track: track, index: index, isCurrent: index == model.musicQueueIndex)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MusicSectionHeading: View {
+    @Environment(\.taterPalette) private var palette
+    let eyebrow: String
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(eyebrow).font(AppTheme.font(10)).tracking(1.15).foregroundStyle(palette.accent2)
+            Text(title).font(AppTheme.font(20)).tracking(-0.45).foregroundStyle(palette.text)
+        }
+    }
+}
+
+private struct MusicQueueLibraryView: View {
+    @Environment(\.taterPalette) private var palette
+    @EnvironmentObject private var model: LittleSpudViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("UP NEXT")
+                        .font(AppTheme.font(9))
+                        .tracking(1.05)
+                        .foregroundStyle(palette.accent2)
+                    Text(model.musicRadioName.isEmpty ? "Queue" : model.musicRadioName)
+                        .font(AppTheme.font(20))
+                }
+                Spacer()
+                Text("\(model.musicQueue.count) tracks")
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
+            }
+
+            if model.musicQueue.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "music.note.list")
+                        .font(AppTheme.font(20))
+                        .foregroundStyle(palette.muted)
+                    Text("Choose something from your library to build a playlist.")
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.muted)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 34)
+                .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(model.musicQueue.enumerated()), id: \.offset) { index, track in
+                        MusicQueueTrackRow(track: track, index: index, isCurrent: index == model.musicQueueIndex)
+                    }
+                }
+            }
         }
     }
 }
@@ -3101,7 +3837,6 @@ private enum MusicLibrarySection: String, CaseIterable, Identifiable {
     case genres = "Genres"
     case artists = "Artists"
     case albums = "Albums"
-    case recommendations = "Tater Picks"
 
     var id: String { rawValue }
 
@@ -3111,12 +3846,12 @@ private enum MusicLibrarySection: String, CaseIterable, Identifiable {
         case .genres: return "guitars.fill"
         case .artists: return "person.2.fill"
         case .albums: return "square.stack.fill"
-        case .recommendations: return "sparkles"
         }
     }
 }
 
 private struct MusicLibrarySectionPicker: View {
+    @Environment(\.taterPalette) private var palette
     @Binding var selection: MusicLibrarySection
 
     var body: some View {
@@ -3129,17 +3864,19 @@ private struct MusicLibrarySectionPicker: View {
                         }
                     } label: {
                         Label(section.rawValue, systemImage: section.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(selection == section ? AppTheme.background : AppTheme.text)
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(
-                                selection == section ? AppTheme.accent2 : AppTheme.panel,
-                                in: Capsule()
-                            )
-                            .overlay(
-                                Capsule().stroke(selection == section ? Color.clear : AppTheme.line, lineWidth: 1)
-                            )
+                            .font(.caption.weight(selection == section ? .semibold : .medium))
+                            .foregroundStyle(selection == section ? palette.text : palette.muted)
+                            .padding(.horizontal, 10)
+                            .frame(height: 38)
+                            .background(selection == section ? palette.panelRaised : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(alignment: .bottom) {
+                                if selection == section {
+                                    Capsule()
+                                        .fill(palette.accent2)
+                                        .frame(height: 2)
+                                        .padding(.horizontal, 10)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                 }
@@ -3150,6 +3887,7 @@ private struct MusicLibrarySectionPicker: View {
 }
 
 private struct MusicLibraryContent: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @Binding var section: MusicLibrarySection
     @Binding var browseSelection: MusicBrowseSelection?
@@ -3181,8 +3919,6 @@ private struct MusicLibraryContent: View {
             facetGrid(title: "Artists", values: model.musicSnapshot.artists, symbol: "person.fill")
         case .albums:
             facetGrid(title: "Albums", values: model.musicSnapshot.albums, symbol: "square.stack.fill")
-        case .recommendations:
-            recommendations
         }
     }
 
@@ -3198,14 +3934,14 @@ private struct MusicLibraryContent: View {
                         model.clearMusicBrowse()
                     } label: {
                         Label(browseSelection.section.rawValue, systemImage: "chevron.left")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.accent2)
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(palette.accent2)
                     }
                     .buttonStyle(.plain)
 
                     Text(browseSelection.value)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(AppTheme.text)
+                        .font(AppTheme.font(20))
+                        .foregroundStyle(palette.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     if browseSelection.section == .albums {
@@ -3213,11 +3949,11 @@ private struct MusicLibraryContent: View {
                             model.playMusicAlbum(displayedTracks)
                         } label: {
                             Label("Play Album", systemImage: "play.fill")
-                                .font(.headline)
-                                .foregroundStyle(AppTheme.background)
+                                .font(AppTheme.font(15))
+                                .foregroundStyle(palette.background)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 46)
-                                .background(AppTheme.accent2, in: RoundedRectangle(cornerRadius: 14))
+                                .background(palette.accent2, in: RoundedRectangle(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
                         .disabled(
@@ -3235,12 +3971,12 @@ private struct MusicLibraryContent: View {
                     }
                 }
                 .padding(14)
-                .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.line, lineWidth: 1))
+                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(AppTheme.muted)
+                        .foregroundStyle(palette.muted)
                     TextField("Song, artist, album, or genre", text: $model.musicQuery)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -3252,7 +3988,7 @@ private struct MusicLibraryContent: View {
                             model.searchMusic()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(AppTheme.muted)
+                                .foregroundStyle(palette.muted)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Clear music search")
@@ -3260,8 +3996,8 @@ private struct MusicLibraryContent: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 48)
-                .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.line, lineWidth: 1))
+                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
             }
 
             HStack {
@@ -3274,19 +4010,19 @@ private struct MusicLibraryContent: View {
                             ? "sparkles"
                             : "music.note.list")
                 )
-                .font(.headline)
+                .font(AppTheme.font(15))
                 Spacer()
                 Text("\(displayedTracks.count) tracks")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.muted)
             }
 
             if browseSelection == nil
                 && model.musicQuery.isEmpty
                 && !model.musicSnapshot.trackFeedSummary.isEmpty {
                 Text(model.musicSnapshot.trackFeedSummary)
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(12))
+                    .foregroundStyle(palette.muted)
             }
 
             if model.musicLoading && (browseSelection != nil || displayedTracks.isEmpty) {
@@ -3304,11 +4040,11 @@ private struct MusicLibraryContent: View {
     private func facetGrid(title: String, values: [String], symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(title).font(.headline)
+                Text(title).font(AppTheme.font(15))
                 Spacer()
                 Text("\(values.count)")
                     .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .foregroundStyle(palette.muted)
             }
             if values.isEmpty {
                 MusicFacetEmptyView(title: title)
@@ -3325,18 +4061,18 @@ private struct MusicLibraryContent: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 Image(systemName: symbol)
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(AppTheme.accent2)
+                                    .font(AppTheme.font(18))
+                                    .foregroundStyle(palette.accent2)
                                 Text(value)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(AppTheme.text)
+                                    .font(AppTheme.font(12))
+                                    .foregroundStyle(palette.text)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(14)
                             .frame(minHeight: 92)
-                            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.line, lineWidth: 1))
+                            .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -3345,530 +4081,216 @@ private struct MusicLibraryContent: View {
         }
     }
 
-    private var recommendations: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Tater Recommendations")
-                .font(.headline)
-            if !model.musicSnapshot.recommendationSummary.isEmpty {
-                Text(model.musicSnapshot.recommendationSummary)
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.muted)
-            }
-            if model.musicSnapshot.recommendations.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "sparkles")
-                        .font(.title2)
-                        .foregroundStyle(AppTheme.accent2)
-                    Text("Your Tater picks will appear after you listen for a while.")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.muted)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 34)
-                .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppTheme.line, lineWidth: 1))
-            } else {
-                ForEach(model.musicSnapshot.recommendations) { recommendation in
-                    MusicRecommendationCard(recommendation: recommendation)
-                }
-            }
-        }
-    }
 }
 
-private struct MusicFacetEmptyView: View {
-    let title: String
-
-    var body: some View {
-        Text("Sync your music catalog to browse \(title.lowercased()).")
-            .font(.subheadline)
-            .foregroundStyle(AppTheme.muted)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 36)
-            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-private struct MusicRecommendationCard: View {
+private struct MusicRecommendationTile: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let recommendation: LittleSpudMusicRecommendation
 
     var body: some View {
-        HStack(spacing: 13) {
-            MusicArtworkView(
-                url: model.musicArtworkURL(for: recommendation),
-                cacheKey: model.musicArtworkCacheKey(for: recommendation),
-                size: 76,
-                cornerRadius: 15,
-                symbol: "sparkles"
-            )
-            VStack(alignment: .leading, spacing: 5) {
+        Button {
+            model.playMusicRecommendation(recommendation)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                GeometryReader { proxy in
+                    MusicArtworkView(
+                        url: model.musicArtworkURL(for: recommendation),
+                        cacheKey: model.musicArtworkCacheKey(for: recommendation),
+                        size: proxy.size.width,
+                        cornerRadius: 8,
+                        symbol: "sparkles"
+                    )
+                }
+                .aspectRatio(1, contentMode: .fit)
                 Text(recommendation.name)
-                    .font(.headline)
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.text)
                     .lineLimit(1)
-                Text(recommendation.description)
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.muted)
-                    .lineLimit(2)
-                Text("\(recommendation.tracks.count) tracks")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.accent2)
+                    .padding(.top, 7)
+                Text(recommendation.description.isEmpty ? "\(recommendation.tracks.count) tracks" : recommendation.description)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+                    .padding(.top, 2)
             }
-            Spacer(minLength: 4)
-            Button {
-                model.playMusicRecommendation(recommendation)
-            } label: {
-                Image(systemName: "play.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(AppTheme.background)
-                    .frame(width: 42, height: 42)
-                    .background(AppTheme.accent2, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.selectedMusicTargets.isEmpty || model.musicLoading)
+    }
+}
+
+private struct MusicFacetEmptyView: View {
+    @Environment(\.taterPalette) private var palette
+    let title: String
+
+    var body: some View {
+        Text("Sync your music catalog to browse \(title.lowercased()).")
+            .font(AppTheme.font(12))
+            .foregroundStyle(palette.muted)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 36)
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+
+private struct MusicMiniPlayer: View {
+    @Environment(\.taterPalette) private var palette
+    @EnvironmentObject private var model: LittleSpudViewModel
+    let openPlayer: () -> Void
+    private var isPlaying: Bool { model.musicPlaybackStatus == "playing" }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            MusicArtworkView(
+                url: model.musicArtworkURL(for: model.musicCurrentTrack),
+                cacheKey: model.musicArtworkCacheKey(for: model.musicCurrentTrack),
+                size: 44, cornerRadius: 10, symbol: "waveform"
+            )
+            .onTapGesture(perform: openPlayer)
+            Button(action: openPlayer) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.musicCurrentTrack?.title ?? "Nothing playing")
+                        .font(AppTheme.font(11))
+                        .foregroundStyle(palette.text)
+                        .lineLimit(1)
+                    Text([model.musicCurrentTrack?.displayArtist, model.musicTargetSummary]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(model.selectedMusicTargets.isEmpty || model.musicLoading)
+            Button { model.toggleMusicPlayback() } label: {
+                Group {
+                    if model.musicTransportLoading {
+                        ProgressView().tint(palette.background)
+                    } else {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(AppTheme.font(17))
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .foregroundStyle(palette.background)
+                .background(palette.accent2, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            Button { model.skipMusic(1) } label: {
+                Image(systemName: "forward.end")
+                    .font(AppTheme.font(17))
+                    .frame(width: 40, height: 40)
+                    .foregroundStyle(palette.text)
+                    .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
+            .accessibilityLabel("Next")
         }
-        .padding(13)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppTheme.line, lineWidth: 1))
+        .padding(8)
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.accent.opacity(0.24), lineWidth: 1))
     }
 }
 
-private struct MusicPersistentPlayer: View {
+private struct MusicPlayerSheet: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
-    let openQueue: () -> Void
+    @Environment(\.dismiss) private var dismiss
     let openPlayers: () -> Void
-
-    private var isPlaying: Bool {
-        model.musicPlaybackStatus == "playing"
-    }
+    private var isPlaying: Bool { model.musicPlaybackStatus == "playing" }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Capsule()
-                .fill(AppTheme.muted.opacity(0.45))
-                .frame(width: 34, height: 4)
-                .onTapGesture(perform: openQueue)
-
-            HStack(spacing: 10) {
-                Button(action: openQueue) {
-                    MusicArtworkView(
-                        url: model.musicArtworkURL(for: model.musicCurrentTrack),
-                        cacheKey: model.musicArtworkCacheKey(for: model.musicCurrentTrack),
-                        size: 46,
-                        cornerRadius: 11,
-                        symbol: isPlaying ? "waveform" : "music.note"
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Button(action: openQueue) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.musicCurrentTrack?.title ?? "Nothing playing")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppTheme.text)
-                            .lineLimit(1)
-                        Text(
-                            model.musicCurrentTrack?.displayArtist.isEmpty == false
-                                ? model.musicCurrentTrack?.displayArtist ?? ""
-                                : model.musicProviderLabel
-                        )
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
-                        .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-
-                Button { model.skipMusic(-1) } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 30, height: 34)
-                }
-                .buttonStyle(MusicTransportPressStyle())
-                .foregroundStyle(AppTheme.text)
-                .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
-
-                Button { model.toggleMusicPlayback() } label: {
-                    ZStack {
-                        Circle().fill(AppTheme.accent2)
-                        if model.musicTransportLoading {
-                            ProgressView()
-                                .tint(AppTheme.background)
-                                .scaleEffect(0.72)
-                        } else {
-                            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(AppTheme.background)
-                        }
-                    }
-                    .frame(width: 38, height: 38)
-                }
-                .buttonStyle(MusicTransportPressStyle())
-                .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
-                .accessibilityLabel(model.musicTransportLoading ? "Playback command in progress" : isPlaying ? "Pause" : "Play")
-
-                Button { model.skipMusic(1) } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 30, height: 34)
-                }
-                .buttonStyle(MusicTransportPressStyle())
-                .foregroundStyle(AppTheme.text)
-                .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
-
-                Button(action: openQueue) {
-                    Image(systemName: "chevron.up")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(AppTheme.muted)
-                        .frame(width: 24, height: 34)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show current playlist")
-            }
-
-            HStack(spacing: 10) {
-                Button(action: openPlayers) {
-                    Label(model.musicTargetSummary, systemImage: "hifispeaker.2.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.accent2)
-                        .lineLimit(1)
-                        .frame(maxWidth: 132, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-
-                Image(systemName: "speaker.fill")
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.muted)
-                Slider(
-                    value: Binding(
-                        get: { Double(model.musicVolumePercent) },
-                        set: { model.setMusicVolume($0) }
-                    ),
-                    in: 0...100,
-                    step: 1,
-                    onEditingChanged: { editing in
-                        if !editing { model.commitMusicVolume() }
-                    }
-                )
-                .tint(AppTheme.accent2)
-                Text("\(model.musicVolumePercent)%")
-                    .font(.caption2.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
-                    .frame(width: 34, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 7)
-        .padding(.bottom, 9)
-        .background(.ultraThinMaterial)
-        .background(AppTheme.panel.opacity(0.82))
-        .overlay(alignment: .top) {
-            Rectangle().fill(AppTheme.line).frame(height: 1)
-        }
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 18).onEnded { value in
-                if value.translation.height < -24 { openQueue() }
-            }
-        )
-    }
-}
-
-private struct MusicExpandablePlayer: View {
-    @EnvironmentObject private var model: LittleSpudViewModel
-    @Binding var isExpanded: Bool
-    let openPlayers: () -> Void
-
-    private var isPlaying: Bool {
-        model.musicPlaybackStatus == "playing"
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: isExpanded ? 5 : 3) {
-                Capsule()
-                    .fill(AppTheme.muted.opacity(0.5))
-                    .frame(width: isExpanded ? 38 : 34, height: isExpanded ? 5 : 4)
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.muted)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, isExpanded ? 8 : 6)
-            .padding(.bottom, isExpanded ? 5 : 3)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    isExpanded.toggle()
-                }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 12).onEnded { value in
-                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                    if value.translation.height < -20 {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            isExpanded = true
-                        }
-                    } else if value.translation.height > 20 {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            isExpanded = false
-                        }
-                    }
-                }
-            )
-            .accessibilityElement()
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(isExpanded ? "Collapse music player" : "Expand music player")
-            .accessibilityAction {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                    isExpanded.toggle()
-                }
-            }
-
-            if isExpanded {
-                HStack(spacing: 12) {
-                    MusicArtworkView(
-                        url: model.musicArtworkURL(for: model.musicCurrentTrack),
-                        cacheKey: model.musicArtworkCacheKey(for: model.musicCurrentTrack),
-                        size: 62,
-                        cornerRadius: 13,
-                        symbol: isPlaying ? "waveform" : "music.note"
-                    )
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.musicCurrentTrack?.title ?? "Nothing playing")
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text(model.musicCurrentTrack?.subtitle ?? model.musicProviderLabel)
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.muted)
-                            .lineLimit(1)
-                        Button(action: openPlayers) {
-                            Label(model.musicTargetSummary, systemImage: "hifispeaker.2.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(AppTheme.accent2)
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 4)
-            } else {
-                HStack(spacing: 10) {
-                    MusicArtworkView(
-                        url: model.musicArtworkURL(for: model.musicCurrentTrack),
-                        cacheKey: model.musicArtworkCacheKey(for: model.musicCurrentTrack),
-                        size: 48,
-                        cornerRadius: 10,
-                        symbol: isPlaying ? "waveform" : "music.note"
-                    )
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.musicCurrentTrack?.title ?? "Nothing playing")
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text(
-                            model.musicCurrentTrack?.displayArtist.isEmpty == false
-                                ? model.musicCurrentTrack?.displayArtist ?? ""
-                                : model.musicProviderLabel
-                        )
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
-                        .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    HStack(spacing: 0) {
-                        MusicTransportButton(symbol: "backward.fill", label: "Previous", size: 34) {
-                            model.skipMusic(-1)
-                        }
-                        MusicTransportButton(
-                            symbol: isPlaying ? "pause.fill" : "play.fill",
-                            label: isPlaying ? "Pause" : model.musicPlaybackStatus == "paused" ? "Resume" : "Play",
-                            size: 42,
-                            prominent: true,
-                            isLoading: model.musicTransportLoading
-                        ) {
-                            model.toggleMusicPlayback()
-                        }
-                        MusicTransportButton(symbol: "forward.fill", label: "Next", size: 34) {
-                            model.skipMusic(1)
-                        }
-                    }
-                    .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
-                    .opacity(model.musicCurrentTrack == nil ? 0.45 : 1)
-                }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 2)
-            }
-
-            if isExpanded {
-                HStack(spacing: 22) {
-                    MusicTransportButton(symbol: "backward.fill", label: "Previous", size: 38) {
-                        model.skipMusic(-1)
-                    }
-                    MusicTransportButton(
-                        symbol: isPlaying ? "pause.fill" : "play.fill",
-                        label: isPlaying ? "Pause" : model.musicPlaybackStatus == "paused" ? "Resume" : "Play",
-                        size: 48,
-                        prominent: true,
-                        isLoading: model.musicTransportLoading
-                    ) {
-                        model.toggleMusicPlayback()
-                    }
-                    MusicTransportButton(symbol: "stop.fill", label: "Stop", size: 38) {
-                        model.stopMusic()
-                    }
-                    MusicTransportButton(symbol: "forward.fill", label: "Next", size: 38) {
-                        model.skipMusic(1)
-                    }
-                }
-                .padding(.vertical, 5)
-                .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
-                .opacity(model.musicCurrentTrack == nil ? 0.65 : 1)
-
-                HStack(spacing: 8) {
-                    Image(systemName: "speaker.fill")
-                        .foregroundStyle(AppTheme.muted)
-                    Slider(
-                        value: Binding(
-                            get: { Double(model.musicVolumePercent) },
-                            set: { model.setMusicVolume($0) }
-                        ),
-                        in: 0...100,
-                        step: 1,
-                        onEditingChanged: { editing in
-                            if !editing { model.commitMusicVolume() }
-                        }
-                    )
-                    .tint(AppTheme.accent2)
-                    Text("\(model.musicVolumePercent)%")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
-                        .frame(width: 36, alignment: .trailing)
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 6)
-            } else {
-                HStack(spacing: 8) {
-                    Button(action: openPlayers) {
-                        Label(model.musicTargetSummary, systemImage: "hifispeaker.2.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.accent2)
-                            .lineLimit(1)
-                            .frame(maxWidth: 116, alignment: .leading)
+        ScrollView {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Now playing").font(AppTheme.font(10)).foregroundStyle(palette.muted)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.down")
+                            .font(AppTheme.font(16))
+                            .foregroundStyle(palette.muted)
+                            .frame(width: 38, height: 38)
+                            .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
-
-                    Image(systemName: "speaker.fill")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
+                    .accessibilityLabel("Close player")
+                }
+                .padding(.bottom, 15)
+                MusicArtworkView(
+                    url: model.musicArtworkURL(for: model.musicCurrentTrack),
+                    cacheKey: model.musicArtworkCacheKey(for: model.musicCurrentTrack),
+                    size: 230, cornerRadius: 16, symbol: "waveform"
+                )
+                .padding(.bottom, 17)
+                Text(model.musicCurrentTrack?.title ?? "Nothing playing")
+                    .font(AppTheme.font(18))
+                    .foregroundStyle(palette.text)
+                    .multilineTextAlignment(.center)
+                Text(model.musicCurrentTrack?.subtitle ?? "Choose something from your library")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+                Button(action: openPlayers) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "hifispeaker")
+                        Text(model.musicTargetSummary).lineLimit(1)
+                        Image(systemName: "chevron.down")
+                    }
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.accent2)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 10)
+                    .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 12)
+                HStack(spacing: 19) {
+                    MusicTransportButton(symbol: "backward.end", label: "Previous", size: 34) { model.skipMusic(-1) }
+                    MusicTransportButton(
+                        symbol: isPlaying ? "pause.fill" : "play.fill",
+                        label: isPlaying ? "Pause" : "Play", size: 44,
+                        prominent: true, isLoading: model.musicTransportLoading
+                    ) { model.toggleMusicPlayback() }
+                    MusicTransportButton(symbol: "forward.end", label: "Next", size: 34) { model.skipMusic(1) }
+                }
+                .disabled(model.musicCurrentTrack == nil || model.musicTransportLoading)
+                .padding(.top, 26)
+                .padding(.bottom, 11)
+                HStack(spacing: 8) {
+                    Image(systemName: "speaker.wave.2").font(AppTheme.font(15))
                     Slider(
                         value: Binding(
                             get: { Double(model.musicVolumePercent) },
                             set: { model.setMusicVolume($0) }
                         ),
-                        in: 0...100,
-                        step: 1,
-                        onEditingChanged: { editing in
-                            if !editing { model.commitMusicVolume() }
-                        }
+                        in: 0...100, step: 1,
+                        onEditingChanged: { if !$0 { model.commitMusicVolume() } }
                     )
-                    .tint(AppTheme.accent2)
+                    .tint(palette.accent2)
                     Text("\(model.musicVolumePercent)%")
-                        .font(.caption2.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
-                        .frame(width: 34, alignment: .trailing)
+                        .font(AppTheme.font(10)).monospacedDigit()
+                        .frame(width: 33, alignment: .trailing)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 7)
+                .foregroundStyle(palette.muted)
+                .padding(.horizontal, 8)
             }
-
-            if isExpanded {
-                Divider().overlay(AppTheme.line)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.musicRadioName.isEmpty ? "Current Playlist" : model.musicRadioName)
-                            .font(.headline)
-                        Text("\(model.musicQueue.count) tracks")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.muted)
-                    }
-                    Spacer()
-                    if model.musicContinuousRadio {
-                        Label(
-                            model.localMusicContinuationPending ? "Adding more" : "Continuous",
-                            systemImage: model.localMusicContinuationPending ? "sparkles" : "infinity"
-                        )
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.accent2)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-
-                if model.musicQueue.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "music.note.list")
-                            .font(.title2)
-                            .foregroundStyle(AppTheme.muted)
-                        Text("Choose something from your library to build a playlist.")
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.muted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(28)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 7) {
-                            ForEach(Array(model.musicQueue.enumerated()), id: \.offset) { index, track in
-                                MusicQueueTrackRow(
-                                    track: track,
-                                    index: index,
-                                    isCurrent: index == model.musicQueueIndex
-                                )
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 16)
-                    }
-                }
-            }
+            .padding(15)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .modifier(MusicPlayerGlassSurface())
-        .shadow(color: Color.black.opacity(0.2), radius: 16, y: -3)
+        .background(palette.panel.ignoresSafeArea())
     }
 }
 
-private struct MusicPlayerGlassSurface: ViewModifier {
-    private let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(
-                    .regular
-                        .tint(AppTheme.background.opacity(0.16))
-                        .interactive(),
-                    in: shape
-                )
-                .overlay(shape.stroke(Color.white.opacity(0.18), lineWidth: 0.75))
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .background(AppTheme.background.opacity(0.34), in: shape)
-                .overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 0.75))
-        }
-    }
-}
 
 private struct MusicQueueTrackRow: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let track: LittleSpudMusicTrack
     let index: Int
@@ -3878,41 +4300,32 @@ private struct MusicQueueTrackRow: View {
         Button {
             model.playMusicQueueTrack(at: index)
         } label: {
-            HStack(spacing: 10) {
-                Text("\(index + 1)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(isCurrent ? AppTheme.accent2 : AppTheme.muted)
-                    .frame(width: 24, alignment: .trailing)
+            HStack(spacing: 9) {
                 MusicArtworkView(
                     url: model.musicArtworkURL(for: track),
                     cacheKey: model.musicArtworkCacheKey(for: track),
-                    size: 38,
-                    cornerRadius: 9,
+                    size: 30,
+                    cornerRadius: 6,
                     symbol: isCurrent ? "waveform" : "music.note"
                 )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.subheadline.weight(isCurrent ? .semibold : .regular))
-                        .foregroundStyle(AppTheme.text)
+                        .font(AppTheme.font(11))
+                        .foregroundStyle(isCurrent ? palette.accent2 : palette.text)
                         .lineLimit(1)
                     Text(track.displayArtist)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 Text(track.durationDisplay)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(9)).monospacedDigit()
+                    .foregroundStyle(palette.muted)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
-            .background(isCurrent ? AppTheme.accent.opacity(0.12) : AppTheme.panel, in: RoundedRectangle(cornerRadius: 13))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13)
-                    .stroke(isCurrent ? AppTheme.accent.opacity(0.5) : AppTheme.line, lineWidth: 1)
-            )
+            .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
         }
         .buttonStyle(.plain)
         .disabled(model.musicLoading)
@@ -3922,6 +4335,7 @@ private struct MusicQueueTrackRow: View {
 }
 
 private struct MusicPlayerDestinationSheet: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     @Binding var isPresented: Bool
 
@@ -3931,8 +4345,8 @@ private struct MusicPlayerDestinationSheet: View {
                 LazyVStack(spacing: 9) {
                     if model.musicSnapshot.targets.isEmpty {
                         Label("No playback devices are available", systemImage: "speaker.slash")
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.muted)
+                            .font(AppTheme.font(12))
+                            .foregroundStyle(palette.muted)
                             .padding(.vertical, 40)
                     } else {
                         ForEach(model.musicSnapshot.targets) { target in
@@ -3941,30 +4355,30 @@ private struct MusicPlayerDestinationSheet: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: target.systemImage)
-                                        .font(.headline)
-                                        .foregroundStyle(AppTheme.accent2)
+                                        .font(AppTheme.font(15))
+                                        .foregroundStyle(palette.accent2)
                                         .frame(width: 30)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(target.label)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(AppTheme.text)
+                                            .font(AppTheme.font(12))
+                                            .foregroundStyle(palette.text)
                                             .lineLimit(2)
                                         Text(target.routeSummary)
-                                            .font(.caption)
-                                            .foregroundStyle(AppTheme.muted)
+                                            .font(AppTheme.font(10))
+                                            .foregroundStyle(palette.muted)
                                     }
                                     Spacer(minLength: 8)
                                     Image(systemName: model.selectedMusicTargetIDs.contains(target.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
+                                        .font(AppTheme.font(18))
                                         .foregroundStyle(
                                             model.selectedMusicTargetIDs.contains(target.id)
-                                                ? AppTheme.accent2
-                                                : AppTheme.muted
+                                                ? palette.accent2
+                                                : palette.muted
                                         )
                                 }
                                 .padding(13)
-                                .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.line, lineWidth: 1))
+                                .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
@@ -3972,13 +4386,13 @@ private struct MusicPlayerDestinationSheet: View {
                 }
                 .padding(14)
             }
-            .background(AppTheme.background)
+            .background(palette.background)
             .navigationTitle("Play on")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { isPresented = false }
-                        .foregroundStyle(AppTheme.accent2)
+                        .foregroundStyle(palette.accent2)
                 }
             }
         }
@@ -3986,6 +4400,7 @@ private struct MusicPlayerDestinationSheet: View {
 }
 
 private struct MusicArtworkView: View {
+    @Environment(\.taterPalette) private var palette
     let url: URL?
     let cacheKey: String
     let size: CGFloat
@@ -4002,7 +4417,7 @@ private struct MusicArtworkView: View {
             } else if url != nil {
                 ZStack {
                     placeholder
-                    ProgressView().tint(AppTheme.background)
+                    ProgressView().tint(palette.background)
                 }
             } else {
                 placeholder
@@ -4023,119 +4438,20 @@ private struct MusicArtworkView: View {
     private var placeholder: some View {
         ZStack {
             LinearGradient(
-                colors: [AppTheme.accent, AppTheme.accent2],
+                colors: [Color(red: 0.37, green: 0.22, blue: 0.16), palette.panelRaised, Color(red: 0.09, green: 0.15, blue: 0.16)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             Image(systemName: symbol)
-                .font(.system(size: max(14, size * 0.32), weight: .bold))
-                .foregroundStyle(AppTheme.background)
+                .font(.system(size: max(14, size * 0.18)))
+                .foregroundStyle(palette.text.opacity(0.75))
         }
     }
 }
 
-private struct MusicNowPlayingCard: View {
-    @EnvironmentObject private var model: LittleSpudViewModel
-
-    private var isPlaying: Bool {
-        model.musicPlaybackStatus == "playing"
-    }
-
-    var body: some View {
-        VStack(spacing: 15) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(
-                            LinearGradient(
-                                colors: [AppTheme.accent, AppTheme.accent2],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    Image(systemName: "music.note")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(AppTheme.background)
-                }
-                .frame(width: 62, height: 62)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.musicCurrentTrack?.title ?? "Nothing playing")
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(
-                        model.musicCurrentTrack?.subtitle.isEmpty == false
-                            ? model.musicCurrentTrack?.subtitle ?? ""
-                            : model.musicProviderLabel
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(AppTheme.muted)
-                    .lineLimit(1)
-                    if let target = model.selectedMusicTarget {
-                        Label(target.label, systemImage: target.systemImage)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.accent2)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 4)
-            }
-
-            HStack(spacing: 20) {
-                MusicTransportButton(
-                    symbol: "backward.fill",
-                    label: "Previous",
-                    size: 42
-                ) {
-                    model.skipMusic(-1)
-                }
-
-                MusicTransportButton(
-                    symbol: isPlaying ? "pause.fill" : "play.fill",
-                    label: isPlaying ? "Pause" : model.musicPlaybackStatus == "paused" ? "Resume" : "Play",
-                    size: 54,
-                    prominent: true,
-                    isLoading: model.musicTransportLoading
-                ) {
-                    model.toggleMusicPlayback()
-                }
-
-                MusicTransportButton(
-                    symbol: "stop.fill",
-                    label: "Stop",
-                    size: 42
-                ) {
-                    model.stopMusic()
-                }
-
-                MusicTransportButton(
-                    symbol: "forward.fill",
-                    label: "Next",
-                    size: 42
-                ) {
-                    model.skipMusic(1)
-                }
-            }
-            .disabled(model.musicLoading || model.musicSnapshot.targets.isEmpty)
-            .opacity(model.musicSnapshot.targets.isEmpty ? 0.5 : 1)
-        }
-        .padding(16)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.panelRaised, AppTheme.panel],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 20)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(AppTheme.line, lineWidth: 1)
-        )
-    }
-}
 
 private struct MusicTransportButton: View {
+    @Environment(\.taterPalette) private var palette
     let symbol: String
     let label: String
     let size: CGFloat
@@ -4147,21 +4463,18 @@ private struct MusicTransportButton: View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(prominent ? AppTheme.accent2 : AppTheme.panelRaised)
+                    .fill(prominent ? palette.accent2 : .clear)
                 if isLoading {
                     ProgressView()
-                        .tint(prominent ? AppTheme.background : AppTheme.text)
+                        .tint(prominent ? palette.background : palette.text)
                         .scaleEffect(size >= 48 ? 0.82 : 0.68)
                 } else {
                     Image(systemName: symbol)
                         .font(.system(size: prominent ? 18 : 14, weight: .bold))
-                        .foregroundStyle(prominent ? AppTheme.background : AppTheme.text)
+                        .foregroundStyle(prominent ? palette.background : palette.muted)
                 }
             }
             .frame(width: size, height: size)
-            .overlay(
-                Circle().stroke(prominent ? Color.clear : AppTheme.line, lineWidth: 1)
-            )
         }
         .buttonStyle(MusicTransportPressStyle())
         .accessibilityLabel(isLoading ? "Playback command in progress" : label)
@@ -4178,6 +4491,7 @@ private struct MusicTransportPressStyle: ButtonStyle {
 }
 
 private struct MusicTrackRow: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let track: LittleSpudMusicTrack
 
@@ -4200,29 +4514,29 @@ private struct MusicTrackRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(track.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppTheme.text)
+                        .font(AppTheme.font(12))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                     Text(track.subtitle.isEmpty ? track.genre : track.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.muted)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if !track.durationDisplay.isEmpty {
                     Text(track.durationDisplay)
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(AppTheme.muted)
+                        .foregroundStyle(palette.muted)
                 }
                 Image(systemName: "play.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.accent2)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.accent2)
             }
             .padding(12)
-            .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 15))
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 15))
             .overlay(
                 RoundedRectangle(cornerRadius: 15)
-                    .stroke(isCurrent ? AppTheme.accent.opacity(0.55) : AppTheme.line, lineWidth: 1)
+                    .stroke(isCurrent ? palette.accent.opacity(0.55) : palette.line, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -4231,34 +4545,36 @@ private struct MusicTrackRow: View {
 }
 
 private struct MusicErrorBanner: View {
+    @Environment(\.taterPalette) private var palette
     let message: String
     let retry: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(AppTheme.danger)
+                .foregroundStyle(palette.danger)
             Text(message)
-                .font(.caption)
-                .foregroundStyle(AppTheme.text)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Retry", action: retry)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.accent2)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.accent2)
         }
         .padding(12)
-        .background(AppTheme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 private struct MusicLoadingView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 12) {
             ProgressView()
-                .tint(AppTheme.accent2)
+                .tint(palette.accent2)
             Text("Loading music from Tater…")
-                .font(.subheadline)
-                .foregroundStyle(AppTheme.muted)
+                .font(AppTheme.font(12))
+                .foregroundStyle(palette.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 52)
@@ -4266,17 +4582,18 @@ private struct MusicLoadingView: View {
 }
 
 private struct MusicEmptyView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "music.note.list")
                 .font(.system(size: 42, weight: .light))
-                .foregroundStyle(AppTheme.accent2)
+                .foregroundStyle(palette.accent2)
             Text("No music found.")
-                .font(.headline)
+                .font(AppTheme.font(15))
             Text("Connect and scan a library in Music Core, or try another search.")
-                .font(.subheadline)
+                .font(AppTheme.font(12))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(AppTheme.muted)
+                .foregroundStyle(palette.muted)
                 .padding(.horizontal, 18)
         }
         .frame(maxWidth: .infinity)
@@ -4331,23 +4648,23 @@ private func homeCategorySymbol(_ category: LittleSpudHomeCategory) -> String {
     }
 }
 
-private func homeCategoryColor(_ category: LittleSpudHomeCategory) -> Color {
+private func homeCategoryColor(_ category: LittleSpudHomeCategory, palette: TaterPalette) -> Color {
     if category.id == "leak" && ["leak_detected", "wet", "active"].contains(category.state) {
-        return AppTheme.danger
+        return palette.danger
     }
     if category.id == "entry_sensor" && category.summary.lowercased().contains("open") && !category.summary.lowercased().contains("all closed") {
-        return AppTheme.danger
+        return palette.danger
     }
     if category.id == "climate" {
-        return category.hvacMode == "off" ? AppTheme.muted : AppTheme.accent2
+        return category.hvacMode == "off" ? palette.muted : palette.accent2
     }
     if category.state == "on" || category.state == "open" || category.state == "unlocked" || category.state == "mixed" {
-        return AppTheme.accent2
+        return palette.accent2
     }
     if category.readOnly {
-        return AppTheme.green
+        return palette.green
     }
-    return AppTheme.muted
+    return palette.muted
 }
 
 private func homeHVACModeSymbol(_ mode: String) -> String {
@@ -4426,7 +4743,8 @@ private func homeOpenCount(_ category: LittleSpudHomeCategory) -> Int {
 private func homeOverviewStats(
     _ rooms: [LittleSpudHomeRoom],
     temperaturePreference: LittleSpudTemperatureUnitPreference,
-    outdoorRoomIDs: Set<String>
+    outdoorRoomIDs: Set<String>,
+    palette: TaterPalette
 ) -> [HomeOverviewStat] {
     var lightsOn = 0
     var fansOn = 0
@@ -4508,7 +4826,9 @@ private func homeOverviewStats(
                                     : "door/window sensor"
                             ),
                             reportedValue: value,
-                            usedValue: value
+                            usedValue: value,
+                            controlRoomID: room.id,
+                            controlCategoryID: category.id
                         )
                     )
                 }
@@ -4530,7 +4850,9 @@ private func homeOverviewStats(
                             roomName: room.name,
                             sourceName: homeCategorySourceName(category, singular: "lock"),
                             reportedValue: value,
-                            usedValue: value
+                            usedValue: value,
+                            controlRoomID: room.id,
+                            controlCategoryID: category.id
                         )
                     )
                 }
@@ -4545,7 +4867,9 @@ private func homeOverviewStats(
                             roomName: room.name,
                             sourceName: homeCategorySourceName(category, singular: "leak sensor"),
                             reportedValue: "Alert",
-                            usedValue: "Alert"
+                            usedValue: "Alert",
+                            controlRoomID: room.id,
+                            controlCategoryID: category.id
                         )
                     )
                 }
@@ -4627,22 +4951,22 @@ private func homeOverviewStats(
 
     var stats: [HomeOverviewStat] = []
     if leakDetected {
-        stats.append(HomeOverviewStat(id: "leak", value: "Alert", label: "leak detected", symbol: "drop.triangle.fill", color: AppTheme.danger, contributors: leakContributors))
+        stats.append(HomeOverviewStat(id: "leak", value: "Alert", label: "leak detected", symbol: "drop.triangle.fill", color: palette.danger, contributors: leakContributors))
     }
     if doorsOpen > 0 {
-        stats.append(HomeOverviewStat(id: "doors", value: "\(doorsOpen)", label: doorsOpen == 1 ? "door open" : "doors open", symbol: "door.left.hand.open", color: AppTheme.danger, contributors: doorContributors))
+        stats.append(HomeOverviewStat(id: "doors", value: "\(doorsOpen)", label: doorsOpen == 1 ? "door open" : "doors open", symbol: "door.left.hand.open", color: palette.danger, contributors: doorContributors))
     }
     if unlocked > 0 {
-        stats.append(HomeOverviewStat(id: "locks", value: "\(unlocked)", label: unlocked == 1 ? "door unlocked" : "doors unlocked", symbol: "lock.open.fill", color: AppTheme.danger, contributors: lockContributors))
+        stats.append(HomeOverviewStat(id: "locks", value: "\(unlocked)", label: unlocked == 1 ? "door unlocked" : "doors unlocked", symbol: "lock.open.fill", color: palette.danger, contributors: lockContributors))
     }
     if lightsOn > 0 {
-        stats.append(HomeOverviewStat(id: "lights", value: "\(lightsOn)", label: lightsOn == 1 ? "light on" : "lights on", symbol: "lightbulb.fill", color: AppTheme.accent2, contributors: lightContributors))
+        stats.append(HomeOverviewStat(id: "lights", value: "\(lightsOn)", label: lightsOn == 1 ? "light on" : "lights on", symbol: "lightbulb.fill", color: palette.accent2, contributors: lightContributors))
     }
     if fansOn > 0 {
-        stats.append(HomeOverviewStat(id: "fans", value: "\(fansOn)", label: fansOn == 1 ? "fan on" : "fans on", symbol: "fan.fill", color: AppTheme.accent2, contributors: fanContributors))
+        stats.append(HomeOverviewStat(id: "fans", value: "\(fansOn)", label: fansOn == 1 ? "fan on" : "fans on", symbol: "fan.fill", color: palette.accent2, contributors: fanContributors))
     }
     if motionDetected {
-        stats.append(HomeOverviewStat(id: "motion", value: "Active", label: "motion detected", symbol: "figure.walk.motion", color: AppTheme.accent2, contributors: motionContributors))
+        stats.append(HomeOverviewStat(id: "motion", value: "Active", label: "motion detected", symbol: "figure.walk.motion", color: palette.accent2, contributors: motionContributors))
     }
     if let firstTemperature = temperatures.first {
         let automaticUnit = thermostatTemperatureUnit == "C"
@@ -4693,7 +5017,7 @@ private func homeOverviewStats(
                     value: homeTemperatureDisplay(average, unit: targetUnit),
                     label: location == .indoor ? "inside average" : "outside average",
                     symbol: location == .indoor ? "house.fill" : "sun.max.fill",
-                    color: location == .indoor ? AppTheme.green : AppTheme.accent2,
+                    color: location == .indoor ? palette.green : palette.accent2,
                     contributors: contributors,
                     thermostats: location == .indoor ? thermostatReferences : []
                 )
@@ -4718,7 +5042,7 @@ private func homeOverviewStats(
                 value: "\(Int(average.rounded()))%",
                 label: "average humidity",
                 symbol: "humidity.fill",
-                color: AppTheme.green,
+                color: palette.green,
                 contributors: contributors
             )
         )
@@ -4747,17 +5071,18 @@ private func homeCategorySourceName(
 }
 
 private struct EmptyChatView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "message.badge.waveform")
                 .font(.system(size: 44, weight: .light))
-                .foregroundStyle(AppTheme.accent2)
+                .foregroundStyle(palette.accent2)
             Text("Pocket Tater, ready.")
-                .font(.headline)
-            Text("Messages from this device arrive at your Spud Hub with your Little Spud identity.")
-                .font(.subheadline)
+                .font(AppTheme.font(15))
+            Text("Messages from this device arrive at your Spud Hub with your paired identity.")
+                .font(AppTheme.font(12))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(AppTheme.muted)
+                .foregroundStyle(palette.muted)
                 .padding(.horizontal, 18)
         }
         .frame(maxWidth: .infinity)
@@ -4766,58 +5091,46 @@ private struct EmptyChatView: View {
 }
 
 private struct EmptyNotificationsView: View {
+    @Environment(\.taterPalette) private var palette
     var body: some View {
         VStack(spacing: 15) {
-            ZStack {
-                Circle()
-                    .fill(AppTheme.accent2.opacity(0.14))
-                    .frame(width: 88, height: 88)
-                Circle()
-                    .stroke(AppTheme.accent2.opacity(0.18), lineWidth: 1)
-                    .frame(width: 72, height: 72)
-                Image("LittleSpudMascot")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 66, height: 66)
-            }
+            Image(systemName: "bell.badge")
+                .font(AppTheme.font(30))
+                .foregroundStyle(palette.accent2)
+                .frame(width: 58, height: 58)
+                .background(palette.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 16))
             .accessibilityHidden(true)
 
             VStack(spacing: 6) {
                 Text("Tater’s keeping watch.")
-                    .font(.headline)
+                    .font(AppTheme.font(15))
                 Text("Alerts will land here in their own tidy stack, separate from chat.")
-                    .font(.subheadline)
+                    .font(AppTheme.font(12))
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(AppTheme.muted)
+                    .foregroundStyle(palette.muted)
                     .padding(.horizontal, 12)
             }
 
             Label("No new alerts", systemImage: "checkmark.circle.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.green)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.green)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(AppTheme.green.opacity(0.1), in: Capsule())
+                .background(palette.green.opacity(0.1), in: Capsule())
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
         .padding(.vertical, 34)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.accent.opacity(0.09), AppTheme.panel, AppTheme.panelRaised],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 22)
-        )
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .stroke(AppTheme.accent2.opacity(0.2), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 }
 
 private struct MessageBubble: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     let message: LittleSpudMessage
     let completed: Bool
@@ -4831,10 +5144,7 @@ private struct MessageBubble: View {
     var body: some View {
         HStack {
             if isUser { Spacer(minLength: 48) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 5) {
-                Text(senderLabel)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 7) {
                 if isPending {
                     ThinkingBubbleContent(assistantName: model.assistantDisplayName)
                 } else if hasText {
@@ -4842,26 +5152,22 @@ private struct MessageBubble: View {
                         content: message.content,
                         isStreaming: isStreaming
                     )
-                        .font(.body)
+                        .font(AppTheme.font(12))
                         .textSelection(.enabled)
-                        .foregroundStyle(isUser ? Color.white : AppTheme.text)
-                        .padding(.horizontal, 14)
+                        .foregroundStyle(isUser ? palette.onAccent : palette.text)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 11)
-                        .background(background, in: RoundedRectangle(cornerRadius: 8))
+                        .background(background, in: messageShape)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 8)
+                            messageShape
                                 .stroke(
                                     completed
-                                        ? AppTheme.accent2.opacity(0.95)
+                                        ? palette.accent2.opacity(0.95)
                                         : isStreaming
-                                            ? AppTheme.accent2.opacity(0.42)
-                                            : Color.clear,
+                                            ? palette.accent2.opacity(0.42)
+                                            : isUser ? Color.clear : palette.line,
                                     lineWidth: completed ? 2 : 1
                                 )
-                        )
-                        .shadow(
-                            color: isStreaming ? AppTheme.accent2.opacity(0.12) : Color.clear,
-                            radius: 8
                         )
                         .scaleEffect(completed ? 1.015 : 1)
                         .animation(.spring(response: 0.28, dampingFraction: 0.55), value: completed)
@@ -4872,6 +5178,15 @@ private struct MessageBubble: View {
             if !isUser { Spacer(minLength: 48) }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var messageShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: isUser ? 12 : 4,
+            bottomLeadingRadius: 12,
+            bottomTrailingRadius: isUser ? 4 : 12,
+            topTrailingRadius: 12
+        )
     }
 
     private var mediaAttachments: [LittleSpudAttachment] {
@@ -4964,14 +5279,15 @@ private struct MessageBubble: View {
     }
 
     private var background: Color {
-        if isUser { return AppTheme.accent }
-        if isSystem { return AppTheme.panel }
-        if message.kind == "tool_notice" { return AppTheme.panel.opacity(0.82) }
-        return AppTheme.panelRaised
+        if isUser { return palette.accent2 }
+        if isSystem { return palette.panel }
+        if message.kind == "tool_notice" { return palette.panel.opacity(0.82) }
+        return palette.panel
     }
 }
 
 private struct StreamingMessageText: View {
+    @Environment(\.taterPalette) private var palette
     let content: String
     let isStreaming: Bool
 
@@ -4983,7 +5299,7 @@ private struct StreamingMessageText: View {
             Text(content)
             if isStreaming {
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(AppTheme.accent2)
+                    .fill(palette.accent2)
                     .frame(width: 5, height: 16)
                     .opacity(reduceMotion || cursorVisible ? 0.95 : 0.2)
                     .accessibilityHidden(true)
@@ -5013,25 +5329,41 @@ private struct StreamingMessageText: View {
     }
 }
 
+private struct NotificationMediaCaption {
+    let title: String
+    let detail: String
+}
+
 private struct MediaAttachmentGrid: View {
+    @Environment(\.taterPalette) private var palette
     let attachments: [LittleSpudAttachment]
-    var compact = false
+    var notificationCaption: NotificationMediaCaption? = nil
+    @State private var showsAllAttachments = false
+
+    private var compact: Bool { notificationCaption != nil }
 
     private var visibleAttachments: [LittleSpudAttachment] {
-        compact ? Array(attachments.prefix(1)) : attachments
+        compact && !showsAllAttachments ? Array(attachments.prefix(1)) : attachments
     }
 
     var body: some View {
         if !attachments.isEmpty {
             VStack(spacing: 8) {
                 ForEach(visibleAttachments) { attachment in
-                    MediaAttachmentCard(attachment: attachment, compact: compact)
+                    MediaAttachmentCard(attachment: attachment, notificationCaption: notificationCaption)
                 }
-                if compact && attachments.count > visibleAttachments.count {
-                    Text("+\(attachments.count - visibleAttachments.count) more attachment\(attachments.count - visibleAttachments.count == 1 ? "" : "s")")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AppTheme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if compact && attachments.count > 1 {
+                    Button {
+                        showsAllAttachments.toggle()
+                    } label: {
+                        Text(showsAllAttachments ? "Show fewer attachments" : "View \(attachments.count - 1) more")
+                            .font(AppTheme.font(10))
+                            .foregroundStyle(palette.accent2)
+                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -5082,10 +5414,11 @@ private func routedSpudLinkMediaURLs(
 }
 
 private struct MediaAttachmentCard: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     let attachment: LittleSpudAttachment
-    var compact = false
+    let notificationCaption: NotificationMediaCaption?
 
     private var remoteURLs: [URL] {
         routedSpudLinkMediaURLs(attachment.previewUrl, session: model.session)
@@ -5107,20 +5440,18 @@ private struct MediaAttachmentCard: View {
         if lowerType.hasPrefix("image/") { return .image }
         if lowerType.hasPrefix("video/") { return .video }
         if lowerType.hasPrefix("audio/") { return .audio }
-        if attachment.dataUrl.lowercased().hasPrefix("data:image/") { return .image }
         if attachment.dataUrl.lowercased().hasPrefix("data:video/") { return .video }
-        if attachment.dataUrl.lowercased().hasPrefix("data:audio/") { return .audio }
 
-        let probe = [attachment.name, attachment.previewUrl]
-            .joined(separator: " ")
-            .lowercased()
-        if probe.range(of: #"\.(png|jpe?g|gif|webp)(\?|#|$)"#, options: .regularExpression) != nil {
-            return .image
-        }
-        if probe.range(of: #"\.(mp4|m4v|webm|mov)(\?|#|$)"#, options: .regularExpression) != nil {
+        let probes = [attachment.name.lowercased(), attachment.previewUrl.lowercased()]
+        if probes.contains(where: { $0.range(of: #"\.(mp4|m4v|webm|mov)(\?|#|$)"#, options: .regularExpression) != nil }) {
             return .video
         }
-        if probe.range(of: #"\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)"#, options: .regularExpression) != nil {
+        if attachment.dataUrl.lowercased().hasPrefix("data:image/") { return .image }
+        if attachment.dataUrl.lowercased().hasPrefix("data:audio/") { return .audio }
+        if probes.contains(where: { $0.range(of: #"\.(png|jpe?g|gif|webp)(\?|#|$)"#, options: .regularExpression) != nil }) {
+            return .image
+        }
+        if probes.contains(where: { $0.range(of: #"\.(mp3|wav|ogg|m4a|aac|flac)(\?|#|$)"#, options: .regularExpression) != nil }) {
             return .audio
         }
         return .file
@@ -5129,17 +5460,20 @@ private struct MediaAttachmentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if mediaKind == .image {
-                imageBody
-            } else if mediaKind == .video, let remoteURL {
-                if compact {
-                    NotificationVideoPreviewView(
-                        urls: remoteURLs,
-                        suppliedSnapshot: imageFromDataURL,
-                        expiresAt: attachment.expiresAt
-                    )
+                if let notificationCaption {
+                    NotificationPhotoPreviewView(urls: remoteURLs, suppliedImage: imageFromDataURL, caption: notificationCaption)
                 } else {
-                    InlineVideoPlayerView(url: remoteURL, height: 190)
+                    imageBody
                 }
+            } else if mediaKind == .video, let notificationCaption {
+                NotificationVideoPreviewView(
+                    urls: remoteURLs,
+                    suppliedSnapshot: imageFromDataURL,
+                    expiresAt: attachment.expiresAt,
+                    caption: notificationCaption
+                )
+            } else if mediaKind == .video, let remoteURL {
+                InlineVideoPlayerView(url: remoteURL, height: 190)
             } else if mediaKind == .audio, let remoteURL {
                 InlineAudioPlayerView(
                     url: remoteURL,
@@ -5149,59 +5483,38 @@ private struct MediaAttachmentCard: View {
             } else {
                 fileBody
             }
-            if mediaKind != .audio && !compact {
+            if mediaKind != .audio && notificationCaption == nil {
                 Text(attachment.displayName)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
         }
         .padding(8)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 
     @ViewBuilder
     private var imageBody: some View {
         if let imageFromDataURL {
-            if compact {
-                Image(uiImage: imageFromDataURL)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 132)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                Image(uiImage: imageFromDataURL)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
+            Image(uiImage: imageFromDataURL)
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 8))
         } else if let remoteURL {
             AsyncImage(url: remoteURL) { phase in
                 switch phase {
                 case .success(let image):
-                    if compact {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 132)
-                            .clipped()
-                    } else {
-                        image
-                            .resizable()
-                            .scaledToFit()
-                    }
+                    image.resizable().scaledToFit()
                 case .failure:
                     fileBody
                 case .empty:
                     ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: compact ? 132 : 120)
+                        .frame(maxWidth: .infinity, minHeight: 120)
                 @unknown default:
                     EmptyView()
                 }
@@ -5226,15 +5539,15 @@ private struct MediaAttachmentCard: View {
     private var mediaRow: some View {
         HStack(spacing: 10) {
             Image(systemName: iconName)
-                .foregroundStyle(AppTheme.accent2)
+                .foregroundStyle(palette.accent2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(attachment.displayName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.text)
+                    .font(AppTheme.font(10))
+                    .foregroundStyle(palette.text)
                     .lineLimit(1)
                 Text([attachment.type, formattedSize].filter { !$0.isEmpty }.joined(separator: " / "))
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
         }
@@ -5257,15 +5570,153 @@ private struct MediaAttachmentCard: View {
     }
 }
 
+private struct NotificationPhotoPreviewView: View {
+    @Environment(\.taterPalette) private var palette
+    let urls: [URL]
+    let suppliedImage: UIImage?
+    let caption: NotificationMediaCaption
+
+    private struct PresentedPhoto: Identifiable {
+        let id = UUID()
+        let image: Image
+    }
+
+    @State private var failedURLs = Set<URL>()
+    @State private var photo: PresentedPhoto?
+
+    var body: some View {
+        Group {
+            if let suppliedImage {
+                thumbnail(Image(uiImage: suppliedImage))
+            } else if let url = urls.first(where: { !failedURLs.contains($0) }) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        thumbnail(image)
+                    case .failure:
+                        ProgressView().task { _ = failedURLs.insert(url) }
+                    default:
+                        ProgressView()
+                    }
+                }
+                .id(url)
+            } else if !urls.isEmpty {
+                Button("Photo unavailable · Retry") { failedURLs.removeAll() }
+                    .buttonStyle(.plain)
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.accent2)
+            } else {
+                Text("Photo unavailable")
+                    .font(AppTheme.font(11))
+                    .foregroundStyle(palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 132)
+        .background(.black, in: RoundedRectangle(cornerRadius: 8))
+        .fullScreenCover(item: $photo) { photo in
+            FullScreenNotificationPhotoView(image: photo.image, caption: caption)
+        }
+    }
+
+    private func thumbnail(_ image: Image) -> some View {
+        Button {
+            photo = PresentedPhoto(image: image)
+        } label: {
+            GeometryReader { geometry in
+                image.resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(8)
+                    .background(.black.opacity(0.7), in: Circle())
+                    .padding(8)
+                    .accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("View full photo")
+    }
+}
+
+private struct FullScreenNotificationPhotoView: View {
+    let image: Image
+    let caption: NotificationMediaCaption
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NotificationZoomViewport(label: "Notification photo") {
+            image.resizable().scaledToFit()
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            NotificationMediaHeader(caption: caption, closeLabel: "Close photo") { dismiss() }
+        }
+        .background { Color.black.ignoresSafeArea() }
+    }
+}
+
+private struct NotificationMediaHeader: View {
+    @Environment(\.taterPalette) private var palette
+    let caption: NotificationMediaCaption
+    let closeLabel: String
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ViewThatFits(in: .vertical) {
+                captionText.fixedSize(horizontal: false, vertical: true)
+                ScrollView { captionText }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 112, alignment: .topLeading)
+            .padding(.vertical, 6)
+
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.12), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(closeLabel)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(palette.panel)
+    }
+
+    private var captionText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(caption.title)
+                .font(AppTheme.font(14))
+                .foregroundStyle(palette.text)
+                .accessibilityAddTraits(.isHeader)
+            if !caption.detail.isEmpty {
+                Text(caption.detail)
+                    .font(AppTheme.font(12))
+                    .foregroundStyle(palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct NotificationVideoPreviewView: View {
+    @Environment(\.taterPalette) private var palette
     let urls: [URL]
     let suppliedSnapshot: UIImage?
     let expiresAt: Date?
+    let caption: NotificationMediaCaption
 
     @State private var extractedSnapshot: UIImage?
     @State private var resolvedURL: URL?
-    @State private var unavailable = false
-    @State private var retryNonce = 0
+    @State private var loadingSnapshot = false
     @State private var showsFullScreenVideo = false
 
     private var snapshot: UIImage? {
@@ -5277,40 +5728,44 @@ private struct NotificationVideoPreviewView: View {
         return [resolvedURL] + urls.filter { $0 != resolvedURL }
     }
 
+    private var unavailable: Bool {
+        urls.isEmpty || expiresAt.map { $0 <= Date() } == true
+    }
+
     var body: some View {
         Button {
-            if resolvedURL != nil {
-                showsFullScreenVideo = true
-            } else if unavailable {
-                retryNonce += 1
-            }
+            guard !unavailable else { return }
+            showsFullScreenVideo = true
         } label: {
             ZStack {
                 Color.black
 
-                if unavailable {
+                if let snapshot {
+                    GeometryReader { geometry in
+                        Image(uiImage: snapshot)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                    }
+                } else if unavailable {
                     VStack(spacing: 7) {
                         Image(systemName: "video.slash")
-                            .font(.system(size: 28, weight: .semibold))
+                            .font(AppTheme.font(28))
                         Text("Video unavailable or expired")
-                            .font(.caption.weight(.semibold))
-                        Text("Tap to retry")
-                            .font(.caption2)
+                            .font(AppTheme.font(10))
                     }
                     .foregroundStyle(.white.opacity(0.82))
-                } else if let snapshot {
-                    Image(uiImage: snapshot)
-                        .resizable()
-                        .scaledToFill()
-                } else {
+                } else if loadingSnapshot {
                     ProgressView()
                         .tint(.white)
+                        .offset(y: 42)
                 }
 
                 if !unavailable {
                     Image(systemName: "play.circle.fill")
-                        .font(.system(size: 44, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent2)
+                        .font(AppTheme.font(44))
+                        .foregroundStyle(palette.accent2)
                         .shadow(color: .black.opacity(0.65), radius: 5)
                 }
             }
@@ -5320,29 +5775,28 @@ private struct NotificationVideoPreviewView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Play video clip")
-        .task(id: "\(urls.map(\.absoluteString).joined(separator: "|"))|\(retryNonce)") {
+        .disabled(unavailable)
+        .accessibilityLabel(unavailable ? "Video unavailable or expired" : "Play video clip")
+        .task(id: urls) {
             await loadSnapshotIfNeeded()
         }
         .fullScreenCover(isPresented: $showsFullScreenVideo) {
-            FullScreenNotificationVideoView(urls: playbackURLs)
+            FullScreenNotificationVideoView(urls: playbackURLs, expiresAt: expiresAt, caption: caption)
         }
     }
 
     private func loadSnapshotIfNeeded() async {
-        unavailable = false
         resolvedURL = nil
-        if let expiresAt, expiresAt <= Date() {
-            unavailable = true
-            return
-        }
+        extractedSnapshot = nil
+        guard !unavailable, suppliedSnapshot == nil else { return }
+        loadingSnapshot = true
+        defer { loadingSnapshot = false }
         for url in urls {
             guard !Task.isCancelled else { return }
             let asset = AVURLAsset(url: url)
             do {
                 guard try await asset.load(.isPlayable) else { continue }
                 resolvedURL = url
-                guard suppliedSnapshot == nil else { return }
                 let image = await Task.detached(priority: .utility) {
                     let generator = AVAssetImageGenerator(asset: asset)
                     generator.appliesPreferredTrackTransform = true
@@ -5353,38 +5807,47 @@ private struct NotificationVideoPreviewView: View {
                     return UIImage(cgImage: cgImage)
                 }.value
                 guard !Task.isCancelled else { return }
-                extractedSnapshot = image
-                return
+                if let image {
+                    extractedSnapshot = image
+                    return
+                }
             } catch {
                 continue
             }
         }
-        unavailable = true
     }
 }
 
 private struct FullScreenNotificationVideoView: View {
     let urls: [URL]
+    let expiresAt: Date?
+    let caption: NotificationMediaCaption
 
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
+    @State private var playingURL: URL?
+    @State private var failedURLs = Set<URL>()
     @State private var unavailable = false
     @State private var retryNonce = 0
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Color.black.ignoresSafeArea()
 
             if let player {
-                VideoPlayer(player: player)
-                    .ignoresSafeArea()
+                ZoomableNotificationVideo(player: player) {
+                    if let playingURL { failedURLs.insert(playingURL) }
+                    retryNonce += 1
+                }
+                .id(ObjectIdentifier(player))
             } else if unavailable {
                 VStack(spacing: 12) {
                     Image(systemName: "video.slash")
-                        .font(.system(size: 38, weight: .semibold))
+                        .font(AppTheme.font(38))
                     Text("Video unavailable or expired")
-                        .font(.headline)
+                        .font(AppTheme.font(15))
                     Button("Retry") {
+                        failedURLs.removeAll()
                         retryNonce += 1
                     }
                     .buttonStyle(.borderedProminent)
@@ -5396,19 +5859,9 @@ private struct FullScreenNotificationVideoView: View {
                     .tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.65), in: Circle())
-            }
-            .padding(.top, 12)
-            .padding(.trailing, 12)
-            .accessibilityLabel("Close video")
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            NotificationMediaHeader(caption: caption, closeLabel: "Close video") { dismiss() }
         }
         .task(id: retryNonce) {
             await startPlayback()
@@ -5422,13 +5875,20 @@ private struct FullScreenNotificationVideoView: View {
     private func startPlayback() async {
         player?.pause()
         player = nil
+        playingURL = nil
         unavailable = false
-        for url in urls {
+        if let expiresAt, expiresAt <= Date() {
+            unavailable = true
+            return
+        }
+        for url in urls where !failedURLs.contains(url) {
             guard !Task.isCancelled else { return }
             let asset = AVURLAsset(url: url)
             do {
                 guard try await asset.load(.isPlayable) else { continue }
+                guard !Task.isCancelled else { return }
                 let nextPlayer = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                playingURL = url
                 player = nextPlayer
                 nextPlayer.play()
                 return
@@ -5476,6 +5936,7 @@ private struct InlineVideoPlayerView: View {
 }
 
 private struct InlineAudioPlayerView: View {
+    @Environment(\.taterPalette) private var palette
     let url: URL
     let title: String
     let subtitle: String
@@ -5494,20 +5955,20 @@ private struct InlineAudioPlayerView: View {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 16, weight: .bold))
                         .frame(width: 38, height: 38)
-                        .foregroundStyle(AppTheme.background)
-                        .background(AppTheme.accent2, in: Circle())
+                        .foregroundStyle(palette.background)
+                        .background(palette.accent2, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isPlaying ? "Pause audio" : "Play audio")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppTheme.text)
+                        .font(AppTheme.font(10))
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                     Text(subtitle.isEmpty ? "Audio" : subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.muted)
+                        .font(AppTheme.font(9))
+                        .foregroundStyle(palette.muted)
                         .lineLimit(1)
                 }
 
@@ -5517,7 +5978,7 @@ private struct InlineAudioPlayerView: View {
             AudioWaveformView(active: isPlaying)
         }
         .padding(10)
-        .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 8))
         .onAppear {
             configurePlayer()
         }
@@ -5593,6 +6054,7 @@ private struct InlineAudioPlayerView: View {
 }
 
 private struct AudioWaveformView: View {
+    @Environment(\.taterPalette) private var palette
     let active: Bool
     @State private var animate = false
 
@@ -5602,7 +6064,7 @@ private struct AudioWaveformView: View {
         HStack(alignment: .center, spacing: 4) {
             ForEach(heights.indices, id: \.self) { index in
                 Capsule()
-                    .fill((active ? AppTheme.accent2 : AppTheme.muted).opacity(active ? 0.95 : 0.42))
+                    .fill((active ? palette.accent2 : palette.muted).opacity(active ? 0.95 : 0.42))
                     .frame(
                         width: 3,
                         height: active ? (animate ? heights[index] : max(5, heights[heights.count - 1 - index] * 0.55)) : 5
@@ -5628,14 +6090,15 @@ private struct AudioWaveformView: View {
 }
 
 private struct TypingBubble: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 5) {
                 Text(model.assistantDisplayName)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
                 ThinkingBubbleContent(assistantName: model.assistantDisplayName)
             }
             .frame(maxWidth: 360, alignment: .leading)
@@ -5645,17 +6108,18 @@ private struct TypingBubble: View {
 }
 
 private struct ThinkingBubbleContent: View {
+    @Environment(\.taterPalette) private var palette
     let assistantName: String
     @State private var animate = false
 
     var body: some View {
         HStack(spacing: 8) {
             Text("\(assistantName) is thinking")
-                .font(.body)
+                .font(AppTheme.font(13))
             HStack(spacing: 4) {
                 ForEach(0..<3) { index in
                     Circle()
-                        .fill(AppTheme.accent2)
+                        .fill(palette.accent2)
                         .frame(width: 5, height: 5)
                         .opacity(animate ? 1 : 0.35)
                         .animation(
@@ -5669,12 +6133,13 @@ private struct ThinkingBubbleContent: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 8))
         .onAppear { animate = true }
     }
 }
 
 private struct Composer: View {
+    @Environment(\.taterPalette) private var palette
     @EnvironmentObject private var model: LittleSpudViewModel
     var focused: FocusState<Bool>.Binding
     @State private var showAttachmentOptions = false
@@ -5693,55 +6158,50 @@ private struct Composer: View {
                     model.removePendingAttachment(id: id)
                 }
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .center, spacing: 7) {
                 Button {
                     focused.wrappedValue = false
                     showAttachmentOptions = true
                 } label: {
                     Image(systemName: model.pendingAttachments.isEmpty ? "plus" : "photo.on.rectangle.angled")
                         .font(.system(size: 18, weight: .bold))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 38, height: 38)
+                        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 9))
                 }
-                .buttonStyle(SecondaryIconButtonStyle(active: !model.pendingAttachments.isEmpty))
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.muted)
                 .disabled(model.session == nil)
                 .accessibilityLabel("Attach image")
 
-                TextField("Message your Spud Hub", text: $model.draft, axis: .vertical)
+                TextField("Message \(model.assistantDisplayName)", text: $model.draft, axis: .vertical)
                     .focused(focused)
+                    .font(AppTheme.font(12))
                     .lineLimit(1...5)
                     .textInputAutocapitalization(.sentences)
                     .autocorrectionDisabled(false)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 12)
-                    .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(AppTheme.line, lineWidth: 1)
-                    )
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 8)
 
                 Button {
-                    model.toggleVoiceInput()
+                    if model.canSend {
+                        focused.wrappedValue = false
+                        model.sendMessage()
+                    } else {
+                        model.toggleVoiceInput()
+                    }
                 } label: {
-                    Image(systemName: model.isVoiceSubmitting ? "waveform" : model.isVoiceRecording ? "mic.fill" : "mic")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 44, height: 44)
+                    Image(systemName: model.canSend ? "arrow.up" : model.isVoiceSubmitting ? "waveform" : model.isVoiceRecording ? "mic.fill" : "mic")
+                        .font(AppTheme.font(16))
+                        .frame(width: 38, height: 38)
+                        .foregroundStyle(palette.onAccent)
+                        .background(palette.accent2, in: RoundedRectangle(cornerRadius: 9))
                 }
-                .buttonStyle(SecondaryIconButtonStyle(active: model.isVoiceRecording || model.isVoiceSubmitting))
-                .disabled(!model.canUseVoiceInput)
-                .accessibilityLabel(model.isVoiceRecording ? "Stop voice input" : model.isVoiceSubmitting ? "Cancel voice input" : "Start voice input")
-                .accessibilityAddTraits(model.isVoiceRecording || model.isVoiceSubmitting ? .isSelected : [])
-
-                Button {
-                    focused.wrappedValue = false
-                    model.sendMessage()
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 18, weight: .bold))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(SendButtonStyle(enabled: model.canSend))
-                .disabled(!model.canSend)
+                .buttonStyle(.plain)
+                .disabled(!model.canSend && !model.canUseVoiceInput)
             }
+            .padding(8)
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
         }
         .confirmationDialog("Attach image", isPresented: $showAttachmentOptions, titleVisibility: .visible) {
             Button("Choose Photo") {
@@ -5768,9 +6228,9 @@ private struct Composer: View {
             .ignoresSafeArea()
         }
         .padding(.horizontal, 14)
-        .padding(.top, 10)
+        .padding(.top, 8)
         .padding(.bottom, 10)
-        .background(AppTheme.background)
+        .background(palette.background)
     }
 
     private func loadSelectedPhoto(_ item: PhotosPickerItem?) {
@@ -5817,6 +6277,7 @@ private struct PendingAttachmentStrip: View {
 }
 
 private struct PendingAttachmentChip: View {
+    @Environment(\.taterPalette) private var palette
     let attachment: LittleSpudAttachment
     let onRemove: () -> Void
 
@@ -5836,8 +6297,8 @@ private struct PendingAttachmentChip: View {
                         .scaledToFill()
                 } else {
                     Image(systemName: "photo")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppTheme.accent2)
+                        .font(AppTheme.font(16))
+                        .foregroundStyle(palette.accent2)
                 }
             }
             .frame(width: 42, height: 42)
@@ -5845,11 +6306,11 @@ private struct PendingAttachmentChip: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(attachment.displayName)
-                    .font(.caption.weight(.semibold))
+                    .font(AppTheme.font(10))
                     .lineLimit(1)
                 Text(formattedSize)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.muted)
+                    .font(AppTheme.font(9))
+                    .foregroundStyle(palette.muted)
             }
             .frame(maxWidth: 150, alignment: .leading)
 
@@ -5859,15 +6320,15 @@ private struct PendingAttachmentChip: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(PlainButtonStyle())
-            .foregroundStyle(AppTheme.text)
+            .foregroundStyle(palette.text)
             .background(Color.white.opacity(0.08), in: Circle())
             .accessibilityLabel("Remove attachment")
         }
         .padding(6)
-        .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(AppTheme.line, lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
         )
     }
 
@@ -5914,6 +6375,7 @@ private struct CameraCaptureSheet: UIViewControllerRepresentable {
 }
 
 private struct FieldRow: View {
+    @Environment(\.taterPalette) private var palette
     let title: String
     @Binding var text: String
     let placeholder: String
@@ -5923,8 +6385,8 @@ private struct FieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppTheme.muted)
+                .font(AppTheme.font(10))
+                .foregroundStyle(palette.muted)
             TextField(placeholder, text: $text, axis: axis)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(keyboard == .URL ? .never : .words)
@@ -5932,70 +6394,76 @@ private struct FieldRow: View {
                 .lineLimit(axis == .vertical ? 2...5 : 1...1)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 12)
-                .background(AppTheme.panelRaised, in: RoundedRectangle(cornerRadius: 8))
+                .background(palette.panelRaised, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(AppTheme.line, lineWidth: 1)
+                        .stroke(palette.line, lineWidth: 1)
                 )
         }
     }
 }
 
 private struct StatusLine: View {
+    @Environment(\.taterPalette) private var palette
     let text: String
     let kind: String
 
     var body: some View {
         Text(text)
-            .font(.caption)
-            .foregroundStyle(kind == "error" ? AppTheme.danger : kind == "ok" ? AppTheme.green : AppTheme.muted)
+            .font(AppTheme.font(10))
+            .foregroundStyle(kind == "error" ? palette.danger : kind == "ok" ? palette.green : palette.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.taterPalette) private var palette
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .foregroundStyle(Color.white)
+            .font(AppTheme.font(12))
+            .foregroundStyle(palette.onAccent)
             .padding(.horizontal, 16)
-            .frame(height: 48)
-            .background(AppTheme.accent.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .frame(height: 40)
+            .background(palette.accent2.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 9))
     }
 }
 
 private struct SecondaryIconButtonStyle: ButtonStyle {
+    @Environment(\.taterPalette) private var palette
     var active = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(active ? AppTheme.background : AppTheme.text)
-            .background((active ? AppTheme.accent2 : AppTheme.panelRaised).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .font(AppTheme.font(17))
+            .foregroundStyle(active ? palette.background : palette.muted)
+            .background((active ? palette.accent2 : palette.panel).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(palette.line, lineWidth: 1))
     }
 }
 
 private struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.taterPalette) private var palette
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
-            .foregroundStyle(AppTheme.text)
+            .font(AppTheme.font(12))
+            .foregroundStyle(palette.text)
             .padding(.horizontal, 16)
-            .frame(height: 48)
-            .background(AppTheme.panelRaised.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .frame(height: 40)
+            .background(palette.panelRaised.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 10))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(AppTheme.line, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(palette.line, lineWidth: 1)
             )
     }
 }
 
 private struct SendButtonStyle: ButtonStyle {
+    @Environment(\.taterPalette) private var palette
     let enabled: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(enabled ? Color.white : AppTheme.muted)
-            .background((enabled ? AppTheme.accent : AppTheme.panelRaised).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 8))
+            .foregroundStyle(enabled ? palette.onAccent : palette.muted)
+            .background((enabled ? palette.accent : palette.panelRaised).opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 10))
     }
 }

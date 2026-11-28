@@ -68,7 +68,7 @@ final class LocalNotificationManager: NSObject, UNUserNotificationCenterDelegate
 
     private func addNotification(_ payload: NativeNotificationPayload) {
         let content = UNMutableNotificationContent()
-        content.title = payload.title.isEmpty ? "Little Spud" : payload.title
+        content.title = payload.title.isEmpty ? "Tater" : payload.title
         content.body = payload.body
         content.sound = .default
 

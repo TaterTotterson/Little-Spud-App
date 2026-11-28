@@ -18,6 +18,8 @@
 		1A000001000000000000000A /* SpudLinkAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001C /* SpudLinkAPI.swift */; };
 		1A000001000000000000000B /* LittleSpudViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001D /* LittleSpudViewModel.swift */; };
 		1A000001000000000000000C /* LittleSpudRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001E /* LittleSpudRootView.swift */; };
+		A4CD6D8C207BA000001EF9C1 /* NotificationMediaZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4CD6D8C207BA000001EF9C2 /* NotificationMediaZoom.swift */; };
+		A4CD6D8C207BA000001EF9E1 /* ServerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4CD6D8C207BA000001EF9E2 /* ServerSettingsView.swift */; };
 		1A000001000000000000000D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1A000001000000000000001F /* PrivacyInfo.xcprivacy */; };
 		1A000001000000000000000E /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000010000000000000022 /* FirebaseCore */; };
 		1A000001000000000000000F /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000010000000000000023 /* FirebaseMessaging */; };
@@ -66,6 +68,8 @@
 		1A000001000000000000001C /* SpudLinkAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpudLinkAPI.swift; sourceTree = "<group>"; };
 		1A000001000000000000001D /* LittleSpudViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LittleSpudViewModel.swift; sourceTree = "<group>"; };
 		1A000001000000000000001E /* LittleSpudRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LittleSpudRootView.swift; sourceTree = "<group>"; };
+		A4CD6D8C207BA000001EF9C2 /* NotificationMediaZoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationMediaZoom.swift; sourceTree = "<group>"; };
+		A4CD6D8C207BA000001EF9E2 /* ServerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSettingsView.swift; sourceTree = "<group>"; };
 		1A000001000000000000001F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1A0000010000000000000020 /* LittleSpud.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LittleSpud.entitlements; sourceTree = "<group>"; };
 		1A0000010000000000000026 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -110,6 +114,8 @@
 			children = (
 				1A0000010000000000000011 /* LittleSpudApp.swift */,
 				1A000001000000000000001E /* LittleSpudRootView.swift */,
+				A4CD6D8C207BA000001EF9E2 /* ServerSettingsView.swift */,
+				A4CD6D8C207BA000001EF9C2 /* NotificationMediaZoom.swift */,
 				1A000001000000000000001D /* LittleSpudViewModel.swift */,
 				1A000001000000000000001C /* SpudLinkAPI.swift */,
 				1A0000010000000000000019 /* LittleSpudModels.swift */,
@@ -273,6 +279,8 @@
 			files = (
 				1A0000010000000000000001 /* LittleSpudApp.swift in Sources */,
 				1A000001000000000000000C /* LittleSpudRootView.swift in Sources */,
+				A4CD6D8C207BA000001EF9E1 /* ServerSettingsView.swift in Sources */,
+				A4CD6D8C207BA000001EF9C1 /* NotificationMediaZoom.swift in Sources */,
 				1A000001000000000000000B /* LittleSpudViewModel.swift in Sources */,
 				1A000001000000000000000A /* SpudLinkAPI.swift in Sources */,
 				1A0000010000000000000007 /* LittleSpudModels.swift in Sources */,
@@ -423,13 +431,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = LittleSpud/LittleSpud.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_ASSET_PATHS = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LittleSpud/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Little Spud";
+				INFOPLIST_KEY_CFBundleDisplayName = Tater;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tatertotterson.littlespud.ios;
 				PRODUCT_NAME = LittleSpud;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -445,13 +453,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = LittleSpud/LittleSpud.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_ASSET_PATHS = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LittleSpud/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Little Spud";
+				INFOPLIST_KEY_CFBundleDisplayName = Tater;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tatertotterson.littlespud.ios;
 				PRODUCT_NAME = LittleSpud;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -466,13 +474,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LittleSpudNotificationService/LittleSpudNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 8BHV7Y2D9D;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LittleSpudNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tatertotterson.littlespud.ios.NotificationService;
 				PRODUCT_NAME = LittleSpudNotificationService;
 				SKIP_INSTALL = YES;
@@ -488,13 +496,13 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = LittleSpudNotificationService/LittleSpudNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 8BHV7Y2D9D;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LittleSpudNotificationService/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tatertotterson.littlespud.ios.NotificationService;
 				PRODUCT_NAME = LittleSpudNotificationService;
 				SKIP_INSTALL = YES;

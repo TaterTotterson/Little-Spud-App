@@ -8,6 +8,9 @@ import com.tatertotterson.littlespud.android.model.CameraPreview
 import com.tatertotterson.littlespud.android.model.ConnectionRoute
 import com.tatertotterson.littlespud.android.model.HomeCategory
 import com.tatertotterson.littlespud.android.model.HomeRoom
+import com.tatertotterson.littlespud.android.model.HomeBrief
+import com.tatertotterson.littlespud.android.model.HomeBriefSection
+import com.tatertotterson.littlespud.android.model.HomeLightColor
 import com.tatertotterson.littlespud.android.model.HomeSnapshot
 import com.tatertotterson.littlespud.android.model.HubActiveRun
 import com.tatertotterson.littlespud.android.model.HubHistoryMessage
@@ -85,7 +88,38 @@ class SpudLinkApi(
         .writeTimeout(70, TimeUnit.SECONDS)
         .build(),
 ) {
-    suspend fun pair(userName: String, deviceName: String, hubUrlInput: String, syncInput: String): LittleSpudSession {
+    fun pairingMayUseLocalNetwork(syncInput: String): Boolean =
+        runCatching { parsePairingInput(syncInput, "") }
+            .getOrNull()?.let { it.homeHubUrl.isNotBlank() || it.awayHubUrl.isBlank() } == true
+
+    suspend fun fetchPairingPeople(syncInput: String): List<PersonOption> {
+        val sync = parsePairingInput(syncInput, "")
+        val body = JSONObject().put("pairing_code", sync.pairingCode).toString().toRequestBody(JSON_MEDIA_TYPE)
+        var lastError: Exception? = null
+        for (pairUrl in sync.pairUrls) {
+            val base = hubBaseFromApiUrl(pairUrl, "/api/spudlink/pair")
+            if (base.isBlank()) continue
+            try {
+                val request = Request.Builder()
+                    .url(validHttpUrl(hubApiUrl(base, "/api/spudlink/v1/pairing/people"), "Pairing URL"))
+                    .post(body)
+                    .build()
+                return normalizePersonSettings(executeJson(request, "Load people", 4)).people
+            } catch (error: IOException) {
+                currentCoroutineContext().ensureActive()
+                lastError = error
+            }
+        }
+        throw lastError ?: SpudLinkException("The QR code did not include a Tater address.")
+    }
+
+    suspend fun pair(
+        userName: String,
+        deviceName: String,
+        hubUrlInput: String,
+        syncInput: String,
+        personId: String = "",
+    ): LittleSpudSession {
         val cleanUser = userName.trim()
         val cleanDevice = deviceName.trim().ifBlank { "Android device" }
         if (cleanUser.isBlank()) throw SpudLinkException("Enter a user name first.")
@@ -96,6 +130,7 @@ class SpudLinkApi(
             put("pairing_code", sync.pairingCode)
             put("role", "little_spud")
             put("node_name", "$cleanUser on $cleanDevice")
+            if (personId.isNotBlank()) put("person_id", personId)
             put("metadata", JSONObject().apply {
                 put("client", CLIENT_ID)
                 put("client_version", CLIENT_VERSION)
@@ -250,6 +285,34 @@ class SpudLinkApi(
         executeJson(authorizedRequest(session, "/api/spudlink/v1/person").get().build(), "People", 25),
     )
 
+    suspend fun serverSettings(
+        session: LittleSpudSession,
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        action: JSONObject? = null,
+        sample: Pair<ByteArray, String>? = null,
+    ): JSONObject {
+        val suffix = query.entries.joinToString("&") { "${android.net.Uri.encode(it.key)}=${android.net.Uri.encode(it.value)}" }
+        val request = authorizedRequest(session, "/api/spudlink/v1/settings$path" + if (suffix.isEmpty()) "" else "?$suffix")
+        if (action != null) request.post(action.toString().toRequestBody(JSON_MEDIA_TYPE))
+        if (sample != null) {
+            request.header("Content-Type", "application/octet-stream")
+                .header("X-Filename", sample.second)
+                .header("X-Tater-Voice-Consent", "confirmed")
+                .post(sample.first.toRequestBody())
+        }
+        return executeJson(request.build(), "Tater settings", if (sample == null) 45 else 120)
+    }
+
+    suspend fun serverVoicePreview(session: LittleSpudSession, id: String): ByteArray {
+        require(id.matches(Regex("[0-9a-f]{32}"))) { "Invalid voice sample." }
+        val request = authorizedRequest(session, "/api/spudlink/v1/settings/voice-samples/$id/preview")
+            .header("Cache-Control", "no-store").get().build()
+        val bytes = executeBytes(request, "Voice sample preview", 35)
+        require(bytes.size in 1..(2 * 1024 * 1024)) { "Invalid voice sample audio." }
+        return bytes
+    }
+
     suspend fun saveLinkedPerson(session: LittleSpudSession, personId: String): PersonSettings {
         val body = JSONObject().put("person_id", personId)
         return normalizePersonSettings(
@@ -270,12 +333,14 @@ class SpudLinkApi(
         value: Double? = null,
         mode: String? = null,
         temperatureUnit: String? = null,
+        rgbColor: HomeLightColor? = null,
     ): HomeSnapshot {
         val body = JSONObject().apply {
             put("room_id", roomId); put("category_id", categoryId); put("action", action)
             value?.let { put("value", it) }
             mode?.takeIf { it.isNotBlank() }?.let { put("mode", it) }
             temperatureUnit?.takeIf { it.isNotBlank() }?.let { put("temperature_unit", it) }
+            rgbColor?.let { put("rgb_color", JSONArray(it.channels)) }
         }
         val payload = executeJson(
             authorizedRequest(session, "/api/spudlink/v1/home/actions")
@@ -802,11 +867,40 @@ class SpudLinkApi(
                     maximumTemperature = category.doubleOrNull("maximum_temperature"),
                     temperatureStep = category.doubleOrNull("temperature_step"),
                     cameraPreviews = cameras,
+                    colorLightCount = category.intValue("color_light_count"),
+                    rgbColor = category.optJSONArray("rgb_color")?.let { rgb ->
+                        if (rgb.length() != 3) null
+                        else HomeLightColor.fromChannels(List(3) { rgb.optInt(it, -1) })
+                    },
+                    whiteLightCount = category.intValue("white_light_count"),
+                    minColorTempKelvin = category.optInt("min_color_temp_kelvin", 2700),
+                    maxColorTempKelvin = category.optInt("max_color_temp_kelvin", 6500),
+                    colorTempKelvin = category.optInt("color_temp_kelvin").takeIf { it > 0 },
                 )
             }
             HomeRoom(roomId, room.string("name").ifBlank { "Room" }, room.intValue("device_count"), room.stringArray("summary"), categories)
         }
-        return HomeSnapshot(rooms, payload.dateMillis("generated_at", "generatedAt") ?: System.currentTimeMillis())
+        val brief = payload.objectOrNull("brief")?.let { row ->
+            val text = row.string("text")
+            if (text.isBlank()) null else HomeBrief(
+                text = text,
+                updatedAt = row.dateMillis("updated_at"),
+                sections = row.objectArray("sections").mapNotNull { section ->
+                    val id = section.string("id")
+                    val title = section.string("title")
+                    val sectionText = section.string("text")
+                    if (id.isBlank() || title.isBlank() || sectionText.isBlank()) null
+                    else HomeBriefSection(id, title, sectionText)
+                },
+            )
+        }
+        return HomeSnapshot(
+            rooms = rooms,
+            generatedAt = payload.dateMillis("generated_at", "generatedAt") ?: System.currentTimeMillis(),
+            brief = brief,
+            cacheAgeSeconds = payload.objectOrNull("cache")?.doubleOrNull("age_seconds")
+                ?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+        )
     }
 
     private fun normalizeSatChatSnapshot(payload: JSONObject): SatChatSnapshot {

@@ -22,18 +22,27 @@ class MessageStore(context: Context) {
     fun saveMessages(messages: List<LittleSpudMessage>) = write(messagesFile, messages.takeLast(200))
 
     @Synchronized
-    fun loadNotifications(): List<LittleSpudMessage> = read(notificationsFile)
+    fun loadNotifications(markRead: Boolean = false): List<LittleSpudMessage> {
+        val current = read(notificationsFile)
+        if (!markRead || current.none { it.notificationUnread }) return current
+        val read = NotificationInbox.markingRead(current)
+        write(notificationsFile, read)
+        return read
+    }
 
     @Synchronized
-    fun saveNotifications(notifications: List<LittleSpudMessage>) = write(notificationsFile, notifications.takeLast(80))
+    fun removeNotifications(ids: Set<String>) {
+        val current = read(notificationsFile)
+        val retained = current.filterNot { it.id in ids }
+        if (retained.size != current.size) write(notificationsFile, retained)
+    }
 
     @Synchronized
-    fun appendNotification(notification: LittleSpudMessage): Boolean {
-        val current = loadNotifications().toMutableList()
-        if (current.any { it.id == notification.id }) return false
-        current += notification
-        saveNotifications(current)
-        return true
+    fun appendNotification(notification: LittleSpudMessage, markUnread: Boolean = true): List<LittleSpudMessage>? {
+        val current = read(notificationsFile)
+        val retained = NotificationInbox.admitting(notification.copy(notificationUnread = markUnread), current) ?: return null
+        write(notificationsFile, retained)
+        return retained
     }
 
     @Synchronized
@@ -64,6 +73,27 @@ class MessageStore(context: Context) {
     }
 }
 
+internal object NotificationInbox {
+    fun admitting(notification: LittleSpudMessage, inbox: List<LittleSpudMessage>): List<LittleSpudMessage>? {
+        val origin = notificationOrigin(notification)
+        if (inbox.any {
+                it.id == notification.id ||
+                    (origin != null && origin == notificationOrigin(it) && it.content == notification.content)
+            }) return null
+        val retained = (inbox + notification).sortedWith(compareBy({ it.createdAt }, { it.id })).takeLast(80)
+        return retained.takeIf { it.any { row -> row.id == notification.id } }
+    }
+
+    fun markingRead(inbox: List<LittleSpudMessage>): List<LittleSpudMessage> =
+        inbox.map { if (it.notificationUnread) it.copy(notificationUnread = false) else it }
+
+    private fun notificationOrigin(message: LittleSpudMessage): Pair<String, String>? {
+        val source = message.notificationSource.orEmpty().trim().lowercase()
+        val eventId = message.notificationSourceEventId.orEmpty().trim()
+        return if (source.isBlank() || eventId.isBlank()) null else source to eventId
+    }
+}
+
 class SettingsStore(private val context: Context) {
     private val preferences = context.getSharedPreferences("little-spud-settings", Context.MODE_PRIVATE)
 
@@ -84,10 +114,6 @@ class SettingsStore(private val context: Context) {
             preferences.getString("temperature-unit", "").orEmpty(),
         )
         set(value) = preferences.edit().putString("temperature-unit", value.storageValue).apply()
-
-    var notificationUnreadCount: Int
-        get() = preferences.getInt("notification-unread-count", 0)
-        set(value) = preferences.edit().putInt("notification-unread-count", value.coerceAtLeast(0)).apply()
 
     fun defaultDeviceName(): String {
         val friendly = runCatching {

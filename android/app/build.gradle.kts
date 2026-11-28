@@ -26,8 +26,8 @@ android {
         applicationId = "com.tatertotterson.littlespud.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = System.getenv("LITTLE_SPUD_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 4
-        versionName = System.getenv("LITTLE_SPUD_VERSION_NAME")?.trim()?.ifBlank { null } ?: "1.4.0"
+        versionCode = System.getenv("LITTLE_SPUD_VERSION_CODE")?.toIntOrNull()?.takeIf { it > 0 } ?: 9
+        versionName = System.getenv("LITTLE_SPUD_VERSION_NAME")?.trim()?.ifBlank { null } ?: "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

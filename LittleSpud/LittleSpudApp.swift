@@ -9,13 +9,23 @@ struct LittleSpudApp: App {
     @StateObject private var model = LittleSpudViewModel()
 
     var body: some Scene {
+        let palette = model.taterTheme.palette
         WindowGroup {
             LittleSpudRootView()
                 .environmentObject(model)
-                .preferredColorScheme(.dark)
-                .background(AppTheme.background.ignoresSafeArea())
+                .environment(\.taterPalette, palette)
+                .tint(palette.accent2)
+                .preferredColorScheme(model.taterTheme.isLight ? .light : .dark)
+                .background(palette.background.ignoresSafeArea())
                 .onAppear {
                     model.start()
+#if DEBUG
+                    if let screen = ProcessInfo.processInfo.environment["LITTLE_SPUD_PREVIEW_SCREEN"],
+                       let lane = LittleSpudLane(rawValue: screen) {
+                        model.startDemoMode()
+                        model.activeLane = lane
+                    }
+#endif
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .littleSpudNotificationOpened)) { _ in
                     model.showNotificationLane()

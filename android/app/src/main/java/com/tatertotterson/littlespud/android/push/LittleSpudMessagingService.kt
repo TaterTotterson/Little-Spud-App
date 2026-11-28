@@ -39,13 +39,19 @@ class LittleSpudMessagingService : FirebaseMessagingService() {
                     )
                 }.getOrNull()
             }
-        } ?: HubNotification(
-            id = eventId.ifBlank { UUID.randomUUID().toString() },
-            title = "Little Spud",
-            message = "New Little Spud notification",
-            createdAt = System.currentTimeMillis(),
-            priority = "normal",
-        )
+        }
+        if (resolved == null) {
+            // A wake-up can arrive after another path has already consumed the
+            // event. Keep the OS fallback, but never turn it into an unread card.
+            container.notifications.show(HubNotification(
+                id = eventId.ifBlank { UUID.randomUUID().toString() },
+                title = "Tater",
+                message = "New Tater notification",
+                createdAt = System.currentTimeMillis(),
+                priority = "normal",
+            ))
+            return
+        }
 
         val local = LittleSpudMessage(
             id = resolved.id,
@@ -60,10 +66,9 @@ class LittleSpudMessagingService : FirebaseMessagingService() {
             notificationSource = resolved.source,
             notificationSourceEventId = resolved.sourceEventId,
         )
-        if (container.messageStore.appendNotification(local)) {
-            container.settings.notificationUnreadCount += 1
+        if (container.messageStore.appendNotification(local) != null) {
+            container.notificationUpdates.publish()
         }
-        container.notificationUpdates.publish()
         container.notifications.show(resolved)
     }
 

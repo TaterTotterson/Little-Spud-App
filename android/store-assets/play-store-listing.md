@@ -2,7 +2,7 @@
 
 ## App name
 
-Little Spud
+Tater Assistant
 
 ## Short description
 
@@ -10,9 +10,9 @@ Your self-hosted Tater companion for chat, smart home control, and music.
 
 ## Full description
 
-Little Spud is the Android companion for Tater, a user-controlled, self-hosted assistant.
+Tater Assistant is the Android companion for your self-hosted Tater.
 
-Pair Little Spud with your own Tater instance using a QR code, then keep its most useful features close at hand.
+Pair the app with your Tater instance using a QR code, then keep its most useful features close at hand.
 
 CHAT WITH TATER
 
@@ -41,11 +41,21 @@ STAY INFORMED
 
 SELF-HOSTED BY DESIGN
 
-Little Spud does not provide a hosted account or public Tater server. Connected features require a compatible Tater instance operated and configured by the user. Demo Mode lets you explore sample chat, Home, and Music experiences without a server.
+The app does not provide a hosted account or public Tater server. Connected features require a compatible Tater instance operated and configured by the user. Demo Mode lets you explore sample chat, Home, and Music experiences without a server.
 
-Little Spud is free and contains no ads, subscriptions, in-app purchases, or paid feature unlocks.
+Tater Assistant is free and contains no ads, subscriptions, in-app purchases, or paid feature unlocks.
 
 Learn more about Tater at https://taterassistant.com.
+
+## Release notes
+
+Little Spud is now Tater Assistant, with a new robot icon. Your pairing carries over.
+• Redesigned Home with a daily brief, live updates, and room controls.
+• Refreshed Music and camera previews.
+• Full-screen, zoomable notification photos and clips.
+• Simpler QR pairing with optional person linking.
+• Shared themes and controls for models, voice, and satellites on compatible Tater servers.
+• Android 17 Local Network support.
 
 ## Visual assets
 

@@ -8,16 +8,17 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
-import android.widget.MediaController
-import android.widget.VideoView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,26 +26,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Face
@@ -54,6 +65,8 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
@@ -66,6 +79,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -77,8 +91,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -90,9 +106,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,24 +118,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -132,18 +154,21 @@ import com.tatertotterson.littlespud.android.model.LittleSpudRole
 import com.tatertotterson.littlespud.android.model.LittleSpudSession
 import com.tatertotterson.littlespud.android.model.TemperatureUnitPreference
 import com.tatertotterson.littlespud.android.ui.theme.SpudDanger
+import com.tatertotterson.littlespud.android.ui.theme.SpudBackgroundSoft
 import com.tatertotterson.littlespud.android.ui.theme.SpudGreen
 import com.tatertotterson.littlespud.android.ui.theme.SpudMuted
 import com.tatertotterson.littlespud.android.ui.theme.SpudOrange
+import com.tatertotterson.littlespud.android.ui.theme.SpudOrangeLight
 import com.tatertotterson.littlespud.android.ui.theme.SpudPanel
 import com.tatertotterson.littlespud.android.ui.theme.SpudPanelRaised
+import com.tatertotterson.littlespud.android.ui.theme.SpudOnAccent
+import com.tatertotterson.littlespud.android.ui.theme.LocalTaterTheme
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun LittleSpudApp(model: LittleSpudViewModel) {
-    val state by model.state.collectAsStateWithLifecycle()
+fun LittleSpudApp(state: LittleSpudUiState, model: LittleSpudViewModel) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (state.session == null) PairingScreen(state, model) else MainShell(state, model)
     }
@@ -152,6 +177,9 @@ fun LittleSpudApp(model: LittleSpudViewModel) {
 @Composable
 private fun PairingScreen(state: LittleSpudUiState, model: LittleSpudViewModel) {
     val context = LocalContext.current
+    val pairingLogo = if (LocalTaterTheme.current.isLight) R.drawable.tater_logo_light else R.drawable.tater_logo_primary
+    val hasScannedCode = state.syncCode.isNotBlank()
+    BackHandler(enabled = hasScannedCode && !state.isPairing, onBack = model::cancelPairingSetup)
     val scannerOptions = remember {
         GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
@@ -161,76 +189,144 @@ private fun PairingScreen(state: LittleSpudUiState, model: LittleSpudViewModel) 
     val scanner = remember(context) { GmsBarcodeScanning.getClient(context, scannerOptions) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            Text("Little Spud", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-            Text("Your pocket-sized connection to Tater", color = SpudMuted)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Image(
+                    painter = painterResource(pairingLogo),
+                    contentDescription = "Tater",
+                    modifier = Modifier.size(width = 152.dp, height = 88.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Text("Your Tater, wherever you are.", color = SpudMuted, fontSize = 11.sp)
+            }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SpudPanel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Pair this device", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Scan the QR code from Tater, or enter its URL and pairing code manually.", color = SpudMuted)
-                    OutlinedTextField(
-                        value = state.userName,
-                        onValueChange = model::updateUserName,
-                        label = { Text("Your name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = state.deviceName,
-                        onValueChange = model::updateDeviceName,
-                        label = { Text("Device name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = state.hubUrl,
-                        onValueChange = model::updateHubUrl,
-                        label = { Text("Tater URL (manual pairing)") },
-                        placeholder = { Text("http://tater.local:8000") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = state.syncCode,
-                        onValueChange = model::updateSyncCode,
-                        label = { Text("Pairing code or QR payload") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            scanner.startScan()
-                                .addOnSuccessListener { barcode -> barcode.rawValue?.let(model::applyPairingPayload) }
-                                .addOnFailureListener { error -> model.reportStatus(error.localizedMessage ?: "QR scanning is unavailable.", true) }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.QrCodeScanner, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Scan Tater QR")
-                    }
-                    Button(onClick = model::pair, enabled = !state.isPairing, modifier = Modifier.fillMaxWidth()) {
-                        if (state.isPairing) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = SpudPanel),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    if (hasScannedCode) {
+                        PairingProfileForm(state, model)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Pair with your Tater", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("Open Spud Link in Tater, then scan the Tater App pairing code.", color = SpudMuted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(if (state.isPairing) "Pairing…" else "Pair Little Spud")
-                    }
-                    TextButton(onClick = model::startDemoMode, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Explore demo mode")
+                        Button(
+                            onClick = {
+                                scanner.startScan()
+                                    .addOnSuccessListener { barcode -> model.applyPairingPayload(barcode.rawValue.orEmpty()) }
+                                    .addOnFailureListener { error -> model.reportStatus(error.localizedMessage ?: "QR scanning is unavailable.", true) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Default.QrCodeScanner, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Scan pairing code")
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
+                            Text("or", color = SpudMuted, style = MaterialTheme.typography.labelSmall)
+                            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outline)
+                        }
+                        OutlinedButton(onClick = model::startDemoMode, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text("Try Demo")
+                        }
                     }
                 }
             }
         }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Default.SmartToy, null, tint = SpudOrange, modifier = Modifier.size(18.dp))
+                Text(
+                    "Your pairing token stays in secure device storage. The app connects directly to your Tater.",
+                    color = SpudMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         if (state.statusText.isNotBlank()) item { StatusBanner(state.statusText, state.statusIsError) }
+    }
+}
+
+@Composable
+private fun PairingProfileForm(state: LittleSpudUiState, model: LittleSpudViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Finish pairing", style = MaterialTheme.typography.titleMedium)
+        Text("Add your name so Tater knows who’s chatting.", color = SpudMuted, style = MaterialTheme.typography.bodySmall)
+    }
+    OutlinedTextField(
+        value = state.userName,
+        onValueChange = model::updateUserName,
+        label = { Text("Your name") },
+        enabled = !state.isPairing,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text("Link to a person (optional)", style = MaterialTheme.typography.labelLarge)
+        when {
+            state.pairingPeopleLoading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text("Loading Tater People…", color = SpudMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            state.pairingPeopleUnavailable -> Text(
+                if (state.pairingLocalNetworkPermissionDenied)
+                    "Allow Local Network access in Android’s app settings to connect over Wi-Fi, then scan again."
+                else "People couldn’t be loaded. You can link a person later in Settings.",
+                color = SpudMuted, style = MaterialTheme.typography.bodySmall,
+            )
+            state.pairingPeople.isEmpty() -> Text(
+                "No people are set up on this Tater yet.",
+                color = SpudMuted, style = MaterialTheme.typography.bodySmall,
+            )
+            else -> {
+                Text("Select a name below, or leave it unselected to skip.", color = SpudMuted, style = MaterialTheme.typography.bodySmall)
+                val shape = RoundedCornerShape(10.dp)
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 192.dp).clip(shape)
+                        .background(SpudPanelRaised).border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                        .selectableGroup(),
+                ) {
+                    items(state.pairingPeople, key = { it.id }) { person ->
+                        val selected = person.id == state.pairingPersonId
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected = selected, enabled = !state.isPairing, role = Role.RadioButton) {
+                                    model.selectPairingPerson(person.id)
+                                }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null, enabled = !state.isPairing)
+                            Text(person.name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (state.pairingPersonId.isNotEmpty()) {
+                    TextButton(onClick = { model.selectPairingPerson("") }, enabled = !state.isPairing) {
+                        Text("Clear selection")
+                    }
+                }
+            }
+        }
+    }
+    Button(onClick = model::pair, enabled = state.userName.isNotBlank() && !state.isPairing && !state.pairingLocalNetworkPermissionPending, modifier = Modifier.fillMaxWidth()) {
+        if (state.isPairing) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(if (state.isPairing) "Connecting…" else "Connect")
+    }
+    OutlinedButton(onClick = model::cancelPairingSetup, enabled = !state.isPairing, modifier = Modifier.fillMaxWidth()) {
+        Text("Use a different QR code")
     }
 }
 
@@ -243,139 +339,249 @@ private fun MainShell(state: LittleSpudUiState, model: LittleSpudViewModel) {
         listOf(
             LittleSpudLane.HOME,
             LittleSpudLane.CHAT,
-            LittleSpudLane.SAT_CHAT,
             LittleSpudLane.MUSIC,
+            LittleSpudLane.SAT_CHAT,
             LittleSpudLane.CAMERAS,
             LittleSpudLane.NOTIFICATIONS,
         )
+    }
+    val selectDrawerLane: (LittleSpudLane) -> Unit = { lane ->
+        if (lane != LittleSpudLane.CHAT) focusManager.clearFocus()
+        model.selectLane(lane)
+        scope.launch { drawerState.close() }
     }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.background,
+                modifier = Modifier.width(264.dp).fillMaxHeight(),
+                drawerContainerColor = Color.Transparent,
                 drawerContentColor = MaterialTheme.colorScheme.onBackground,
             ) {
-                Image(
-                    painter = painterResource(R.drawable.tater_logo_primary),
-                    contentDescription = "Tater",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(174.dp)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    contentScale = ContentScale.Fit,
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(SpudBackgroundSoft)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(SpudOrange.copy(alpha = 0.14f), Color.Transparent),
+                                radius = 520f,
+                            ),
+                        )
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(start = 14.dp, top = 18.dp, end = 14.dp, bottom = 18.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (state.hubConnected) SpudGreen else SpudMuted),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text("Little Spud", fontWeight = FontWeight.Bold)
+                    Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            state.connectionText,
-                            style = MaterialTheme.typography.labelSmall,
+                            state.assistantName,
+                            fontFamily = FontFamily.Cursive,
+                                fontSize = 21.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text("Your assistant", color = SpudMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(22.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp)
+                            .height(48.dp)
+                            .background(SpudPanel, RoundedCornerShape(12.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.hubConnected) SpudGreen else SpudMuted))
+                        Text(
+                            when {
+                                state.isDemo -> "Demo mode"
+                                !state.hubConnected -> "Not connected"
+                                state.session?.displayRoute?.name == "HOME" -> "Connected to Home"
+                                state.session?.displayRoute?.name == "AWAY" -> "Connected through Tater Tunnel"
+                                else -> "Connected to Tater"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
                             color = SpudMuted,
                         )
                     }
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = SpudMuted.copy(alpha = 0.22f),
-                )
-                lanes.forEach { lane ->
-                    val destination = when (lane) {
-                        LittleSpudLane.NOTIFICATIONS -> "Notifications" to Icons.Default.Notifications
-                        LittleSpudLane.CHAT -> "Chat" to Icons.Default.ChatBubble
-                        LittleSpudLane.HOME -> "Home" to Icons.Default.Home
-                        LittleSpudLane.MUSIC -> "Music" to Icons.Default.MusicNote
-                        LittleSpudLane.SAT_CHAT -> "Sat Chat" to Icons.Default.Mic
-                        LittleSpudLane.CAMERAS -> "Cameras" to Icons.Default.CameraAlt
+                    Spacer(Modifier.height(16.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        lanes.forEach { lane ->
+                            DrawerLaneRow(
+                                lane = lane,
+                                selected = lane == state.activeLane,
+                                unreadCount = state.notificationUnreadCount,
+                                onSelect = selectDrawerLane,
+                            )
+                        }
                     }
-                    NavigationDrawerItem(
-                        label = {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(destination.first, modifier = Modifier.weight(1f))
-                                if (lane == LittleSpudLane.NOTIFICATIONS && state.notificationUnreadCount > 0) {
-                                    Text(
-                                        state.notificationUnreadCount.coerceAtMost(99).toString(),
-                                        color = SpudOrange,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        },
-                        selected = lane == state.activeLane,
-                        onClick = {
-                            if (lane != LittleSpudLane.CHAT) focusManager.clearFocus()
-                            model.selectLane(lane)
-                            scope.launch { drawerState.close() }
-                        },
-                        icon = { Icon(destination.second, null) },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+
+                    Spacer(Modifier.height(12.dp))
+                    DrawerLaneRow(
+                        lane = LittleSpudLane.SETTINGS,
+                        selected = state.activeLane == LittleSpudLane.SETTINGS,
+                        onSelect = selectDrawerLane,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        "Home connection is preferred automatically. Tater Tunnel takes over when you are away.",
+                        color = SpudMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
+                    )
+                    NavigationBrandFooter()
                 }
             }
         },
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
+                Column(Modifier.background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(
+                            onClick = { scope.launch { drawerState.open() } },
+                            modifier = Modifier.size(40.dp).background(SpudPanel, RoundedCornerShape(11.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(11.dp)),
+                        ) { Icon(Icons.Default.Menu, "Open navigation menu", Modifier.size(18.dp), tint = SpudMuted) }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 when (state.activeLane) {
                                     LittleSpudLane.NOTIFICATIONS -> "Notifications"
                                     LittleSpudLane.CHAT -> state.assistantName
                                     LittleSpudLane.HOME -> "Home"
-                                    LittleSpudLane.MUSIC -> "Music Core"
+                                    LittleSpudLane.MUSIC -> "Music"
                                     LittleSpudLane.SAT_CHAT -> "Sat Chat"
                                     LittleSpudLane.CAMERAS -> "Cameras"
+                                    LittleSpudLane.SETTINGS -> "Settings"
                                 },
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.hubConnected) SpudGreen else SpudMuted))
-                                Spacer(Modifier.width(6.dp))
-                                Text(state.connectionText, style = MaterialTheme.typography.labelSmall, color = SpudMuted)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.hubConnected) SpudGreen else SpudMuted))
+                                Text("${state.connectionText} · ${state.assistantName}", fontSize = 10.sp, color = SpudMuted, maxLines = 1)
                             }
                         }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, "Open navigation menu")
-                        }
-                    },
-                    actions = { IconButton(onClick = { model.showSettings(true) }) { Icon(Icons.Default.Settings, "Settings") } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                )
+                        IconButton(
+                            onClick = { model.selectLane(LittleSpudLane.SETTINGS) },
+                            modifier = Modifier.size(40.dp).background(SpudPanel, RoundedCornerShape(11.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(11.dp)),
+                        ) { Icon(Icons.Default.Settings, "Settings", Modifier.size(18.dp), tint = SpudMuted) }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             },
             containerColor = MaterialTheme.colorScheme.background,
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                when (state.activeLane) {
-                    LittleSpudLane.NOTIFICATIONS -> NotificationsScreen(state)
-                    LittleSpudLane.CHAT -> ChatScreen(state, model)
-                    LittleSpudLane.HOME -> HomeScreen(state, model)
-                    LittleSpudLane.MUSIC -> MusicScreen(state, model)
-                    LittleSpudLane.SAT_CHAT -> SatChatScreen(state, model)
-                    LittleSpudLane.CAMERAS -> CamerasScreen(state, model)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(SpudOrange.copy(alpha = 0.08f), Color.Transparent),
+                            radius = 720f,
+                        ),
+                    ),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when (state.activeLane) {
+                            LittleSpudLane.NOTIFICATIONS -> NotificationsScreen(state, model)
+                            LittleSpudLane.CHAT -> ChatScreen(state, model)
+                            LittleSpudLane.HOME -> HomeScreen(state, model)
+                            LittleSpudLane.MUSIC -> MusicScreen(state, model)
+                            LittleSpudLane.SAT_CHAT -> SatChatScreen(state, model)
+                            LittleSpudLane.CAMERAS -> CamerasScreen(state, model)
+                            LittleSpudLane.SETTINGS -> SettingsScreen(state, model)
+                        }
+                    }
+                    if (state.activeLane == LittleSpudLane.MUSIC) {
+                        MusicSectionPlayer(state, model)
+                    }
                 }
             }
         }
     }
-    if (state.showSettings) SettingsSheet(state, model)
+}
+
+@Composable
+private fun DrawerLaneRow(
+    lane: LittleSpudLane,
+    selected: Boolean,
+    unreadCount: Int = 0,
+    onSelect: (LittleSpudLane) -> Unit,
+) {
+    val (title, icon) = when (lane) {
+        LittleSpudLane.HOME -> "Home" to Icons.Default.Home
+        LittleSpudLane.CHAT -> "Chat" to Icons.Default.ChatBubble
+        LittleSpudLane.MUSIC -> "Music" to Icons.Default.MusicNote
+        LittleSpudLane.SAT_CHAT -> "Sat Chat" to Icons.Default.Mic
+        LittleSpudLane.CAMERAS -> "Cameras" to Icons.Default.CameraAlt
+        LittleSpudLane.NOTIFICATIONS -> "Notifications" to Icons.Default.Notifications
+        LittleSpudLane.SETTINGS -> "Settings" to Icons.Default.Settings
+    }
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .background(if (selected) SpudOrange.copy(alpha = 0.10f) else Color.Transparent, shape)
+            .border(1.dp, if (selected) SpudOrange.copy(alpha = 0.45f) else Color.Transparent, shape)
+            .clickable { onSelect(lane) }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, null, tint = if (selected) SpudOrange else SpudMuted, modifier = Modifier.size(20.dp))
+        Text(title, color = if (selected) SpudOrangeLight else SpudMuted, modifier = Modifier.weight(1f), fontSize = 12.sp)
+        if (lane == LittleSpudLane.NOTIFICATIONS && unreadCount > 0) {
+            Box(
+                Modifier.background(SpudOrange, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    unreadCount.coerceAtMost(99).toString(),
+                    color = SpudOnAccent,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationBrandFooter() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Image(
+            painter = painterResource(if (LocalTaterTheme.current.isLight) R.drawable.tater_logo_light else R.drawable.tater_logo_primary),
+            contentDescription = "Tater",
+            modifier = Modifier.size(width = 120.dp, height = 60.dp),
+            contentScale = ContentScale.Fit,
+        )
+        Text(
+            "Tater v${BuildConfig.VERSION_NAME}",
+            color = SpudMuted,
+            fontSize = 10.sp,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 @Composable
@@ -410,15 +616,30 @@ private fun SatChatScreen(state: LittleSpudUiState, model: LittleSpudViewModel) 
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val call = state.satChat.call
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("SATELLITE NETWORK", color = SpudOrange, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text(if (call == null) "Connected displays" else "Live connection", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+                Text(
+                    if (call == null) "Choose a satellite for an immediate private connection." else "Audio and video stay on your Tater network.",
+                    color = SpudMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         if (call != null) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SpudPanel),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(22.dp),
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -441,8 +662,7 @@ private fun SatChatScreen(state: LittleSpudUiState, model: LittleSpudViewModel) 
                         } else {
                             Icon(Icons.Default.GraphicEq, null, tint = SpudGreen, modifier = Modifier.size(56.dp))
                         }
-                        Text("Sat Chat Connected", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(call.targetName.ifBlank { call.callerName }, color = SpudMuted)
+                        Text(call.targetName.ifBlank { call.callerName }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(if (call.mode.equals("video", true)) "Video + audio · connected immediately" else "Audio · connected immediately", style = MaterialTheme.typography.labelMedium, color = SpudMuted)
                         Button(onClick = model::endSatChat, enabled = !state.satChatLoading, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Close, null)
@@ -453,15 +673,6 @@ private fun SatChatScreen(state: LittleSpudUiState, model: LittleSpudViewModel) 
                 }
             }
         } else {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Connected Satellites", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Tap a satellite to connect immediately. Camera-equipped displays connect with video; audio-only satellites stay audio-only.",
-                        color = SpudMuted,
-                    )
-                }
-            }
             if (state.satChat.participants.isEmpty() && !state.satChatLoading) {
                 item { Text("No Sat Chat satellites are available.", color = SpudMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)) }
             }
@@ -471,13 +682,17 @@ private fun SatChatScreen(state: LittleSpudUiState, model: LittleSpudViewModel) 
                         enabled = !participant.busy && !state.satChatLoading,
                         onClick = { connect(participant) },
                     ),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = SpudPanel),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.GraphicEq, null, tint = if (participant.busy) SpudMuted else SpudOrange)
-                        Spacer(Modifier.width(14.dp))
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).background(SpudOrange.copy(alpha = 0.10f), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.GraphicEq, null, tint = if (participant.busy) SpudMuted else SpudOrange, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(participant.name, fontWeight = FontWeight.Bold)
+                            Text(participant.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                             Text(if (participant.busy) "Busy" else if (participant.video) "Video + audio available" else "Audio available", style = MaterialTheme.typography.labelMedium, color = SpudMuted)
                         }
                         Text("Connect", color = if (participant.busy) SpudMuted else SpudOrange, fontWeight = FontWeight.SemiBold)
@@ -545,47 +760,53 @@ private fun ChatScreen(state: LittleSpudUiState, model: LittleSpudViewModel) {
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(SpudPanel).padding(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).background(SpudPanel, RoundedCornerShape(14.dp)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp)).padding(8.dp),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Icon(Icons.Default.AttachFile, "Attach image")
+            IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(38.dp).background(SpudPanelRaised, RoundedCornerShape(9.dp))) {
+                Icon(Icons.Default.Add, "Attach image", Modifier.size(17.dp), tint = SpudMuted)
             }
-            OutlinedTextField(
+            BasicTextField(
                 value = state.draft,
                 onValueChange = model::updateDraft,
-                placeholder = { Text("Message ${state.assistantName}…") },
-                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground, fontSize = 12.sp),
+                cursorBrush = SolidColor(SpudOrangeLight),
+                decorationBox = { field ->
+                    Box {
+                        if (state.draft.isEmpty()) Text("Message ${state.assistantName}", color = SpudMuted, fontSize = 12.sp)
+                        field()
+                    }
+                },
+                modifier = Modifier.weight(1f).heightIn(min = 38.dp).padding(horizontal = 3.dp, vertical = 7.dp),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { if (state.canSend) model.sendMessage() }),
             )
-            IconButton(
+            FilledIconButton(
                 onClick = {
-                    if (state.isVoiceRecording || state.isVoiceSubmitting ||
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        model.toggleVoiceInput()
+                    if (state.canSend) {
+                        model.sendMessage()
                     } else {
-                        microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        if (state.isVoiceRecording || state.isVoiceSubmitting || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            model.toggleVoiceInput()
+                        } else {
+                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
                     }
                 },
-                enabled = state.canUseVoiceInput || state.isVoiceRecording || state.isVoiceSubmitting,
+                enabled = state.canSend || state.canUseVoiceInput || state.isVoiceRecording || state.isVoiceSubmitting,
+                modifier = Modifier.size(38.dp),
+                shape = RoundedCornerShape(9.dp),
             ) {
                 Icon(
-                    if (state.isVoiceSubmitting) Icons.Default.GraphicEq else Icons.Default.Mic,
-                    when {
+                    if (state.canSend) Icons.AutoMirrored.Filled.Send else if (state.isVoiceSubmitting) Icons.Default.GraphicEq else Icons.Default.Mic,
+                    if (state.canSend) "Send" else when {
                         state.isVoiceRecording -> "Stop voice input"
                         state.isVoiceSubmitting -> "Cancel voice input"
                         else -> "Start voice input"
                     },
-                    tint = if (state.isVoiceRecording || state.isVoiceSubmitting) SpudOrange else MaterialTheme.colorScheme.onSurface,
                 )
-            }
-            FilledIconButton(onClick = { model.sendMessage() }, enabled = state.canSend) {
-                if (state.isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Filled.Send, "Send")
             }
         }
     }
@@ -614,23 +835,19 @@ private fun MessageBubble(message: LittleSpudMessage, assistantName: String) {
     }
     val isUser = message.role == LittleSpudRole.USER
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
-        Column(
-            Modifier.fillMaxWidth(0.88f),
-            horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-        ) {
-            Text(if (isUser) "You" else assistantName, style = MaterialTheme.typography.labelSmall, color = SpudMuted)
+        Column(Modifier.fillMaxWidth(0.88f), horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = when {
                         message.kind == "error" -> SpudDanger.copy(alpha = 0.18f)
-                        isUser -> MaterialTheme.colorScheme.primaryContainer
-                        else -> SpudPanelRaised
+                        isUser -> SpudOrange
+                        else -> SpudPanel
                     },
                 ),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (message.content.isNotBlank()) Text(message.content)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (message.content.isNotBlank()) Text(message.content, color = if (isUser) SpudOnAccent else MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp))
                     message.attachments.forEach { AttachmentView(it) }
                     if (message.kind == "streaming" && message.content.isBlank()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -667,7 +884,7 @@ private fun AttachmentView(attachment: LittleSpudAttachment) {
 }
 
 @Composable
-private fun NotificationsScreen(state: LittleSpudUiState) {
+private fun NotificationsScreen(state: LittleSpudUiState, model: LittleSpudViewModel) {
     val listState = rememberLazyListState()
     LaunchedEffect(state.notifications.size) {
         if (state.notifications.isNotEmpty()) {
@@ -678,8 +895,17 @@ private fun NotificationsScreen(state: LittleSpudUiState) {
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("INBOX", color = SpudOrangeLight, fontSize = 10.sp, letterSpacing = 1.15.sp)
+                    Text("Today", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                }
+                TextButton(onClick = model::markNotificationsRead, contentPadding = PaddingValues(0.dp)) { Text("Mark all read", fontSize = 11.sp, color = SpudOrangeLight) }
+            }
+        }
         if (state.notifications.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(vertical = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Notifications, null, Modifier.size(52.dp), tint = SpudMuted)
@@ -690,19 +916,36 @@ private fun NotificationsScreen(state: LittleSpudUiState) {
         }
         items(state.notifications, key = { it.id }) { notification ->
             val urgent = notification.notificationPriority.equals("urgent", true) || notification.notificationPriority.equals("high", true)
+            val title = notification.notificationTitle?.ifBlank { "Tater alert" } ?: "Tater alert"
+            val detail = notification.notificationDisplayBody.takeUnless { it == title }.orEmpty()
             val faceIdSummary = notification.notificationFaceIdSummary
             val faceIdColor = if (faceIdSummary?.contains("recognized", ignoreCase = true) == true) SpudGreen else SpudOrange
             Card(
                 colors = CardDefaults.cardColors(containerColor = if (urgent) SpudDanger.copy(alpha = 0.13f) else SpudPanel),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(notification.notificationTitle?.ifBlank { "Little Spud" } ?: "Little Spud", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        if (urgent) Text("URGENT", style = MaterialTheme.typography.labelSmall, color = SpudDanger, fontWeight = FontWeight.Black)
-                    }
-                    if (notification.notificationDisplayBody.isNotBlank()) {
-                        Text(notification.notificationDisplayBody)
+                if (notification.attachments.isNotEmpty()) {
+                    NotificationAttachmentPreview(notification.attachments, state.session, NotificationMediaCaption(title, detail))
+                }
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                        if (notification.attachments.isEmpty()) {
+                        Box(
+                            Modifier.size(38.dp).background((if (urgent) SpudDanger else SpudOrange).copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Default.Notifications, null, tint = if (urgent) SpudDanger else SpudOrange, modifier = Modifier.size(17.dp))
+                        }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            if (detail.isNotBlank()) {
+                                Text(detail, color = SpudMuted, fontSize = 10.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(notification.createdAt)), fontSize = 9.sp, color = if (urgent) SpudDanger else SpudMuted)
                     }
                     if (faceIdSummary != null) {
                         Row(
@@ -724,8 +967,6 @@ private fun NotificationsScreen(state: LittleSpudUiState) {
                             )
                         }
                     }
-                    Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(notification.createdAt)), style = MaterialTheme.typography.labelSmall, color = SpudMuted)
-                    NotificationAttachmentPreview(notification.attachments, state.session)
                 }
             }
         }
@@ -754,17 +995,38 @@ private fun routedSpudLinkMediaUrls(storedValue: String, session: LittleSpudSess
     }.distinct().ifEmpty { listOf(raw) }
 }
 
+private data class NotificationMediaCaption(val title: String, val detail: String)
+
 @Composable
 private fun NotificationAttachmentPreview(
     attachments: List<LittleSpudAttachment>,
     session: LittleSpudSession?,
+    caption: NotificationMediaCaption,
 ) {
-    val attachment = attachments.firstOrNull() ?: return
+    var expanded by rememberSaveable(attachments.size) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        attachments.take(if (expanded) attachments.size else 1).forEach { attachment ->
+            key(attachment.id) { NotificationAttachment(attachment, session, caption) }
+        }
+        if (attachments.size > 1) {
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(start = 4.dp)) {
+                Text(if (expanded) "Show fewer attachments" else "View ${attachments.size - 1} more")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationAttachment(
+    attachment: LittleSpudAttachment,
+    session: LittleSpudSession?,
+    caption: NotificationMediaCaption,
+) {
     val routedUrls = remember(attachment.previewUrl, session) {
         routedSpudLinkMediaUrls(attachment.previewUrl, session)
     }
     val dataBitmap = remember(attachment.dataUrl) {
-        attachment.dataUrl.takeIf { it.startsWith("data:image") }
+        attachment.dataUrl.takeIf { it.startsWith("data:image/", ignoreCase = true) }
             ?.substringAfter("base64,", "")
             ?.takeIf { it.isNotBlank() }
             ?.let { encoded ->
@@ -774,39 +1036,122 @@ private fun NotificationAttachmentPreview(
                 }.getOrNull()
             }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        when {
-            routedUrls.isNotEmpty() && attachment.type.startsWith("video/") -> NotificationVideoPreview(
-                urls = routedUrls,
-                suppliedSnapshot = dataBitmap,
-                expiresAt = attachment.expiresAt,
+    val mediaType = attachment.type.lowercase()
+    val extensions = listOf(attachment.name, attachment.previewUrl).map {
+        it.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
+    }
+    val isVideo = mediaType.startsWith("video/") ||
+        (!mediaType.startsWith("image/") && extensions.any { it in setOf("mp4", "m4v", "webm", "mov") })
+    val isImage = dataBitmap != null || mediaType.startsWith("image/") ||
+        extensions.any { it in setOf("jpg", "jpeg", "png", "gif", "webp") }
+    when {
+        isVideo -> NotificationVideoPreview(routedUrls, dataBitmap, attachment.expiresAt, caption)
+        isImage -> NotificationPhotoPreview(routedUrls, dataBitmap, caption)
+        else -> AttachmentView(attachment)
+    }
+}
+
+@Composable
+private fun NotificationPhotoPreview(
+    urls: List<String>,
+    suppliedImage: ImageBitmap?,
+    caption: NotificationMediaCaption,
+) {
+    var fullScreen by rememberSaveable { mutableStateOf(false) }
+    val canOpen = suppliedImage != null || urls.isNotEmpty()
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(138.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black)
+            .clickable(enabled = canOpen, onClickLabel = "View full photo", role = Role.Button) { fullScreen = true },
+    ) {
+        NotificationPhotoContent(urls, suppliedImage, ContentScale.Crop)
+        if (canOpen) {
+            Icon(
+                Icons.Default.OpenInFull,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.7f), CircleShape).padding(8.dp).size(12.dp),
             )
-            dataBitmap != null -> Image(
-                bitmap = dataBitmap,
-                contentDescription = attachment.displayName,
-                modifier = Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop,
-            )
-            routedUrls.isNotEmpty() && attachment.type.startsWith("image/") -> AsyncImage(
-                model = routedUrls.first(),
-                contentDescription = attachment.displayName,
-                modifier = Modifier.fillMaxWidth().height(138.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop,
-            )
-            attachment.type.startsWith("video/") -> Text(
-                "Video clip unavailable",
-                color = SpudMuted,
-                style = MaterialTheme.typography.labelSmall,
-            )
-            else -> AttachmentView(attachment)
         }
-        if (attachments.size > 1) {
-            Text(
-                "+${attachments.size - 1} more attachment${if (attachments.size == 2) "" else "s"}",
-                color = SpudMuted,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
+    }
+
+    if (fullScreen) {
+        FullScreenNotificationMedia(caption, closeLabel = "Close photo", onDismiss = { fullScreen = false }) {
+            NotificationPhotoContent(urls, suppliedImage, ContentScale.Fit, zoomable = true)
+        }
+    }
+}
+
+@Composable
+private fun NotificationPhotoContent(
+    urls: List<String>,
+    suppliedImage: ImageBitmap?,
+    contentScale: ContentScale,
+    zoomable: Boolean = false,
+) {
+    var routeIndex by remember(urls) { mutableStateOf(0) }
+    var loaded by remember(urls) { mutableStateOf(false) }
+    var aspectRatio by remember(urls, suppliedImage) { mutableStateOf<Float?>(null) }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val url = urls.getOrNull(routeIndex)
+        when {
+            suppliedImage != null -> {
+                if (zoomable) {
+                    NotificationZoomViewport(
+                        label = "Notification photo",
+                        aspectRatio = suppliedImage.width.toFloat() / suppliedImage.height,
+                    ) { modifier ->
+                        Image(suppliedImage, null, modifier, contentScale = ContentScale.Fit)
+                    }
+                } else {
+                    Image(suppliedImage, "Notification photo", Modifier.fillMaxSize(), contentScale = contentScale)
+                }
+            }
+            url != null -> {
+                key(url) {
+                    val context = LocalContext.current
+                    val model = remember(context, url, zoomable) {
+                        // Keep more detail for inspection without loading a full-size thumbnail in the inbox.
+                        if (zoomable) ImageRequest.Builder(context).data(url).size(3072, 3072).build() else url
+                    }
+                    val photo: @Composable (Modifier) -> Unit = { modifier ->
+                        AsyncImage(
+                            model = model,
+                            contentDescription = if (zoomable) null else "Notification photo",
+                            contentScale = contentScale,
+                            modifier = modifier,
+                            onSuccess = { success ->
+                                loaded = true
+                                val image = success.result.image
+                                if (zoomable && image.width > 0 && image.height > 0) {
+                                    aspectRatio = image.width.toFloat() / image.height
+                                }
+                            },
+                            onError = { if (urls.getOrNull(routeIndex) == url) routeIndex += 1 },
+                        )
+                    }
+                    if (zoomable) {
+                        NotificationZoomViewport(label = "Notification photo", aspectRatio = aspectRatio, content = photo)
+                    } else {
+                        photo(Modifier.fillMaxSize())
+                    }
+                }
+                if (!loaded) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Photo unavailable", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                if (urls.isNotEmpty()) TextButton(onClick = {
+                    loaded = false
+                    aspectRatio = null
+                    routeIndex = 0
+                }) { Text("Retry") }
+            }
         }
     }
 }
@@ -814,8 +1159,9 @@ private fun NotificationAttachmentPreview(
 @Composable
 private fun NotificationVideoPreview(
     urls: List<String>,
-    suppliedSnapshot: androidx.compose.ui.graphics.ImageBitmap?,
+    suppliedSnapshot: ImageBitmap?,
     expiresAt: Long?,
+    caption: NotificationMediaCaption,
 ) {
     var fullScreen by rememberSaveable(urls) { mutableStateOf(false) }
     val expired = expiresAt != null && expiresAt <= System.currentTimeMillis()
@@ -827,9 +1173,7 @@ private fun NotificationVideoPreview(
             .height(138.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black)
-            .clickable {
-                if (!unavailable) fullScreen = true
-            },
+            .clickable(enabled = !unavailable, onClickLabel = "Play video clip", role = Role.Button) { fullScreen = true },
         contentAlignment = Alignment.Center,
     ) {
         if (unavailable) {
@@ -858,7 +1202,7 @@ private fun NotificationVideoPreview(
             ) {
                 Icon(
                     Icons.Default.PlayCircle,
-                    contentDescription = "Play video clip",
+                    contentDescription = null,
                     modifier = Modifier.size(30.dp),
                     tint = SpudOrange,
                 )
@@ -869,212 +1213,211 @@ private fun NotificationVideoPreview(
     if (fullScreen) {
         FullScreenNotificationVideo(
             urls = urls,
+            caption = caption,
+            expiresAt = expiresAt,
             onDismiss = { fullScreen = false },
         )
     }
 }
 
 @Composable
-private fun FullScreenNotificationVideo(
-    urls: List<String>,
+private fun FullScreenNotificationMedia(
+    caption: NotificationMediaCaption,
+    closeLabel: String,
     onDismiss: () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    var videoView by remember(urls) { mutableStateOf<VideoView?>(null) }
-    var currentIndex by rememberSaveable(urls) { mutableStateOf(0) }
-    var unavailable by rememberSaveable(urls) { mutableStateOf(false) }
-    var retryNonce by rememberSaveable(urls) { mutableStateOf(0) }
-    DisposableEffect(urls) {
-        onDispose {
-            videoView?.stopPlayback()
-            videoView = null
-        }
-    }
-
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (!unavailable && urls.isNotEmpty()) {
-                val url = urls[currentIndex.coerceIn(urls.indices)]
-                val playbackTag = "$retryNonce|$url"
-                AndroidView(
-                    factory = { context ->
-                        VideoView(context).apply {
-                            val controls = MediaController(context)
-                            controls.setAnchorView(this)
-                            setMediaController(controls)
-                            keepScreenOn = true
-                            tag = playbackTag
-                            setVideoURI(Uri.parse(url))
-                            setOnPreparedListener {
-                                start()
-                                controls.show()
-                            }
-                            setOnErrorListener { _, _, _ ->
-                                val nextIndex = currentIndex + 1
-                                if (nextIndex < urls.size) {
-                                    currentIndex = nextIndex
-                                    val nextUrl = urls[nextIndex]
-                                    this@apply.tag = "$retryNonce|$nextUrl"
-                                    this@apply.setVideoURI(Uri.parse(nextUrl))
-                                    this@apply.start()
-                                } else {
-                                    unavailable = true
-                                }
-                                true
-                            }
-                            videoView = this
-                        }
-                    },
-                    update = { view ->
-                        if (view.tag != playbackTag) {
-                            view.tag = playbackTag
-                            view.setVideoURI(Uri.parse(url))
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+            Row(
+                Modifier.fillMaxWidth().background(SpudPanel).padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
                 Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                    Modifier.weight(1f).heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Default.PlayCircle, null, Modifier.size(42.dp), tint = SpudMuted)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Video unavailable or expired", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(caption.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (caption.detail.isNotBlank()) Text(caption.detail, color = SpudMuted, fontSize = 12.sp)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.background(Color.White.copy(alpha = 0.12f), CircleShape)) {
+                    Icon(Icons.Default.Close, closeLabel, tint = Color.White)
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f), content = content)
+        }
+    }
+}
+
+@Composable
+private fun FullScreenNotificationVideo(
+    urls: List<String>,
+    caption: NotificationMediaCaption,
+    expiresAt: Long?,
+    onDismiss: () -> Unit,
+) {
+    var currentIndex by rememberSaveable(urls) { mutableStateOf(0) }
+    var unavailable by rememberSaveable(urls) { mutableStateOf(false) }
+    val url = urls.getOrNull(currentIndex)
+    val expired = expiresAt != null && expiresAt <= System.currentTimeMillis()
+
+    FullScreenNotificationMedia(caption, closeLabel = "Close video", onDismiss = onDismiss) {
+        if (!unavailable && !expired && url != null) {
+            key(url) {
+                ZoomableNotificationVideo(url) {
+                    if (currentIndex < urls.lastIndex) currentIndex += 1
+                    else unavailable = true
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Default.PlayCircle, null, Modifier.size(42.dp), tint = SpudMuted)
+                Spacer(Modifier.height(10.dp))
+                Text("Video unavailable or expired", color = Color.White, fontWeight = FontWeight.SemiBold)
+                if (!expired && urls.isNotEmpty()) {
                     TextButton(onClick = {
                         currentIndex = 0
                         unavailable = false
-                        retryNonce += 1
                     }) { Text("Retry") }
                 }
-            }
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(10.dp)
-                    .background(Color.Black.copy(alpha = 0.65f), CircleShape),
-            ) {
-                Icon(Icons.Default.Close, "Close video", tint = Color.White)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsSheet(state: LittleSpudUiState, model: LittleSpudViewModel) {
+private fun SettingsScreen(state: LittleSpudUiState, model: LittleSpudViewModel) {
+    var serverPanel by remember(state.session?.token) { mutableStateOf<ServerPanel?>(null) }
+    var showPhonePreferences by remember(state.session?.token) { mutableStateOf(false) }
+    serverPanel?.let { panel ->
+        ServerSettingsPanelScreen(panel, state, model) { serverPanel = null }
+        return
+    }
+    if (showPhonePreferences) {
+        PhoneSettingsScreen(state, model) { showPhonePreferences = false }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("TATER", color = SpudOrange, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        item { ServerSettingsDirectory(state, model) { serverPanel = it } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("THIS PHONE", color = SpudOrangeLight, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                Card(
+                    onClick = { showPhonePreferences = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = SpudPanel),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    SettingsRow(Icons.Default.PhoneAndroid, "Phone preferences", "Notifications, voice, units and pairing") {
+                        Icon(Icons.Default.ChevronRight, null, tint = SpudMuted, modifier = Modifier.size(17.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneSettingsScreen(state: LittleSpudUiState, model: LittleSpudViewModel, onBack: () -> Unit) {
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
     var personMenuExpanded by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         model.setNotificationsEnabled(granted)
         if (!granted) model.reportStatus("Notification permission was not granted.", true)
     }
-    ModalBottomSheet(onDismissRequest = { model.showSettings(false) }) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+    LaunchedEffect(state.session?.token) { model.refreshPersonSettings() }
+    PanelPage("This Phone", onBack) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SpudPanel),
+            shape = RoundedCornerShape(16.dp),
         ) {
-            Text("Little Spud settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Linked person", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            SettingsRow(Icons.Default.Home, "Paired Tater", state.session?.let { "${it.hubName} · ${it.displayNodeName}" } ?: "Not paired") {
                 Text(
-                    "Choose who uses this Little Spud. Chat and future personal features will use this Tater People identity.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SpudMuted,
+                    if (state.hubConnected) "Online" else "Offline",
+                    color = if (state.hubConnected) SpudGreen else SpudMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
                 )
-                if (state.personSettings.people.isEmpty()) {
-                    Text("Add a person in Tater Settings > People first.", style = MaterialTheme.typography.bodySmall, color = SpudMuted)
-                } else {
-                    Box(Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { personMenuExpanded = true },
-                            enabled = !state.personLinkLoading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(state.personSettings.linkedPersonName.ifBlank { "Choose a person" })
-                        }
-                        DropdownMenu(expanded = personMenuExpanded, onDismissRequest = { personMenuExpanded = false }) {
-                            state.personSettings.people.forEach { person ->
-                                DropdownMenuItem(
-                                    text = { Text(person.name) },
-                                    onClick = {
-                                        personMenuExpanded = false
-                                        if (person.id != state.personSettings.linkedPersonId) model.saveLinkedPerson(person.id)
-                                    },
-                                )
-                            }
+            }
+            SettingsDivider()
+            SettingsRow(Icons.Default.SmartToy, "Linked person", "Identity used by chat and personal features") {
+                Box {
+                    TextButton(onClick = { personMenuExpanded = true }, enabled = state.personSettings.people.isNotEmpty() && !state.personLinkLoading) {
+                        Text(state.personSettings.linkedPersonName.ifBlank { "Choose" }, maxLines = 1)
+                    }
+                    DropdownMenu(expanded = personMenuExpanded, onDismissRequest = { personMenuExpanded = false }) {
+                        state.personSettings.people.forEach { person ->
+                            DropdownMenuItem(
+                                text = { Text(person.name) },
+                                onClick = {
+                                    personMenuExpanded = false
+                                    if (person.id != state.personSettings.linkedPersonId) model.saveLinkedPerson(person.id)
+                                },
+                            )
                         }
                     }
                 }
-                if (state.personLinkError.isNotBlank()) {
-                    Text(state.personLinkError, style = MaterialTheme.typography.bodySmall, color = SpudDanger)
-                }
             }
-            HorizontalDivider()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Temperature", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "Choose how Little Spud displays room temperatures, thermostat controls, and whole-home averages.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SpudMuted,
-                )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    TemperatureUnitPreference.entries.forEachIndexed { index, preference ->
-                        SegmentedButton(
-                            selected = state.temperatureUnitPreference == preference,
-                            onClick = { model.setTemperatureUnitPreference(preference) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = TemperatureUnitPreference.entries.size,
-                            ),
-                        ) {
-                            Text(preference.label)
-                        }
-                    }
-                }
-                Text(
-                    state.temperatureUnitPreference.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SpudMuted,
-                )
-            }
-            HorizontalDivider()
+            SettingsDivider()
             SettingSwitch(
-                title = "Device notifications",
-                description = if (BuildConfig.FIREBASE_CONFIGURED) "Wake this device for Tater alerts." else "Add google-services.json to activate FCM delivery.",
+                icon = Icons.Default.Notifications,
+                title = "Notifications",
+                description = if (BuildConfig.FIREBASE_CONFIGURED) "Alerts, snapshots, and video clips" else "Firebase setup is required",
                 checked = state.notificationsEnabled,
                 onCheckedChange = { enabled ->
                     if (enabled && Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else model.setNotificationsEnabled(enabled)
                 },
             )
-            HorizontalDivider()
+            SettingsDivider()
             SettingSwitch(
-                title = "Speak Tater replies",
-                description = "Play replies from your paired Tater’s speech endpoint.",
+                icon = Icons.Default.GraphicEq,
+                title = "Read replies aloud",
+                description = "Tater voice responses",
                 checked = state.ttsEnabled,
                 onCheckedChange = { model.toggleTts() },
             )
-            HorizontalDivider()
-            state.session?.let { session ->
-                Text("Paired Tater", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(session.hubName, color = SpudOrange)
-                Text(session.displayNodeName, color = SpudMuted)
-                Text(session.hubUrl, color = SpudMuted, style = MaterialTheme.typography.bodySmall)
+            SettingsDivider()
+            SettingsRow(Icons.Default.Settings, "Temperature", "Used throughout Home") {
+                Row(Modifier.background(SpudPanelRaised, RoundedCornerShape(7.dp)).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TemperatureUnitPreference.entries.forEach { preference ->
+                        val selected = state.temperatureUnitPreference == preference
+                        Box(
+                            Modifier.width(29.dp).height(27.dp)
+                                .background(if (selected) SpudOrangeLight else Color.Transparent, RoundedCornerShape(5.dp))
+                                .clickable { model.setTemperatureUnitPreference(preference) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(preference.label, fontSize = 10.sp, color = if (selected) SpudOnAccent else SpudMuted) }
+                    }
+                }
             }
-            OutlinedButton(onClick = { confirmDisconnect = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Forget pairing", color = SpudDanger)
-            }
-            Spacer(Modifier.height(12.dp))
         }
+        if (state.personLinkError.isNotBlank()) {
+            Text(state.personLinkError, style = MaterialTheme.typography.bodySmall, color = SpudDanger)
+        }
+        OutlinedButton(onClick = { confirmDisconnect = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Forget pairing", color = SpudDanger)
+        }
+        Spacer(Modifier.height(12.dp))
     }
     if (confirmDisconnect) AlertDialog(
         onDismissRequest = { confirmDisconnect = false },
@@ -1086,13 +1429,41 @@ private fun SettingsSheet(state: LittleSpudUiState, model: LittleSpudViewModel) 
 }
 
 @Composable
-private fun SettingSwitch(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = SpudMuted)
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = SpudOrangeLight, modifier = Modifier.size(17.dp))
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+            Text(description, fontSize = 9.sp, color = SpudMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(Modifier.padding(start = 59.dp), color = SpudMuted.copy(alpha = 0.16f))
+}
+
+@Composable
+private fun SettingSwitch(icon: ImageVector, title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    SettingsRow(icon, title, description) {
+        Box(Modifier.size(44.dp).toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 34.dp, height = 20.dp).background(if (checked) SpudOrangeLight else SpudPanelRaised, CircleShape)) {
+                Box(Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).padding(2.dp).size(16.dp).background(MaterialTheme.colorScheme.onBackground, CircleShape))
+            }
+        }
     }
 }
 

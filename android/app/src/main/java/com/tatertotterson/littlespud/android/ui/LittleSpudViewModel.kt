@@ -49,6 +49,9 @@ import com.tatertotterson.littlespud.android.data.SpudLinkException
 import com.tatertotterson.littlespud.android.model.ConnectionRoute
 import com.tatertotterson.littlespud.android.model.HomeCategory
 import com.tatertotterson.littlespud.android.model.HomeSnapshot
+import com.tatertotterson.littlespud.android.model.HomeBrief
+import com.tatertotterson.littlespud.android.model.HomeBriefSection
+import com.tatertotterson.littlespud.android.model.HomeLightColor
 import com.tatertotterson.littlespud.android.model.HubActiveRun
 import com.tatertotterson.littlespud.android.model.HubHistoryMessage
 import com.tatertotterson.littlespud.android.model.HubNotification
@@ -63,6 +66,7 @@ import com.tatertotterson.littlespud.android.model.MusicRecommendation
 import com.tatertotterson.littlespud.android.model.MusicSnapshot
 import com.tatertotterson.littlespud.android.model.MusicTrack
 import com.tatertotterson.littlespud.android.model.PushRegistration
+import com.tatertotterson.littlespud.android.model.PersonOption
 import com.tatertotterson.littlespud.android.model.PersonSettings
 import com.tatertotterson.littlespud.android.model.TemperatureUnitPreference
 import com.tatertotterson.littlespud.android.playback.MusicPlaybackService
@@ -93,31 +97,41 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.math.max
+import com.tatertotterson.littlespud.android.ui.theme.TaterTheme
 
 data class LittleSpudUiState(
     val userName: String = "",
     val deviceName: String = "Android device",
     val hubUrl: String = "",
     val syncCode: String = "",
+    val pairingPeople: List<PersonOption> = emptyList(),
+    val pairingPersonId: String = "",
+    val pairingPeopleLoading: Boolean = false,
+    val pairingPeopleUnavailable: Boolean = false,
+    val pairingLocalNetworkPermissionPending: Boolean = false,
+    val pairingLocalNetworkPermissionDenied: Boolean = false,
     val session: LittleSpudSession? = null,
+    val taterTheme: TaterTheme = TaterTheme.TATER,
+    val taterThemeAvailable: Boolean = false,
+    val taterThemeWritable: Boolean = false,
+    val taterThemeSaving: Boolean = false,
+    val taterThemeError: String = "",
     val messages: List<LittleSpudMessage> = emptyList(),
     val notifications: List<LittleSpudMessage> = emptyList(),
     val draft: String = "",
     val pendingAttachments: List<LittleSpudAttachment> = emptyList(),
-    val activeLane: LittleSpudLane = LittleSpudLane.CHAT,
+    val activeLane: LittleSpudLane = LittleSpudLane.HOME,
     val statusText: String = "",
     val statusIsError: Boolean = false,
     val isPairing: Boolean = false,
     val isSending: Boolean = false,
     val hubConnected: Boolean = false,
     val notificationsEnabled: Boolean = false,
-    val notificationUnreadCount: Int = 0,
     val ttsEnabled: Boolean = false,
     val temperatureUnitPreference: TemperatureUnitPreference = TemperatureUnitPreference.AUTOMATIC,
     val isVoiceRecording: Boolean = false,
     val isVoiceSubmitting: Boolean = false,
     val speechStatus: String = "",
-    val showSettings: Boolean = false,
     val home: HomeSnapshot = HomeSnapshot(),
     val homeLoading: Boolean = false,
     val homeError: String = "",
@@ -144,7 +158,9 @@ data class LittleSpudUiState(
     val localMusicPlaying: Boolean = false,
     val localMusicPositionSeconds: Double = 0.0,
 ) {
+    val notificationUnreadCount: Int get() = notifications.count { it.notificationUnread }
     val isDemo: Boolean get() = session?.isDemo == true
+    val canChangeTaterTheme: Boolean get() = session?.isDemo == false && taterThemeAvailable && taterThemeWritable
     val canSend: Boolean get() = session != null && (draft.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSending
     val canUseVoiceInput: Boolean get() = session != null && !isDemo && !isSending
     val assistantName: String get() = session?.assistantName?.ifBlank { "Tater" } ?: "Tater"
@@ -161,15 +177,17 @@ class LittleSpudViewModel(
     application: Application,
     private val container: AppContainer,
 ) : AndroidViewModel(application) {
+    private val initialSession = container.secureStore.loadSession()
+    private val appearanceCache = application.getSharedPreferences("tater-appearance", android.content.Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         LittleSpudUiState(
             userName = container.settings.userName,
             deviceName = container.settings.defaultDeviceName(),
-            session = container.secureStore.loadSession(),
+            session = initialSession,
+            taterTheme = initialSession?.let { TaterTheme.fromId(appearanceCache.getString(it.pairedAt.toString(), null)) } ?: TaterTheme.TATER,
             messages = ChatHistoryReconciler.dedupeLocal(container.messageStore.loadMessages()),
             notifications = container.messageStore.loadNotifications(),
             notificationsEnabled = container.settings.notificationsEnabled,
-            notificationUnreadCount = container.settings.notificationUnreadCount,
             ttsEnabled = container.settings.ttsEnabled,
             temperatureUnitPreference = container.settings.temperatureUnitPreference,
         ),
@@ -177,7 +195,10 @@ class LittleSpudViewModel(
     val state: StateFlow<LittleSpudUiState> = _state.asStateFlow()
 
     private var notificationPollJob: Job? = null
+    private var foregroundActive = false
     private var routeProbeJob: Job? = null
+    private var appearanceJob: Job? = null
+    private var appearanceRevision = 0
     private var homeJob: Job? = null
     private var musicJob: Job? = null
     private var musicStateSyncJob: Job? = null
@@ -319,14 +340,8 @@ class LittleSpudViewModel(
 
     fun updateUserName(value: String) = _state.update { it.copy(userName = value) }
     fun updateDeviceName(value: String) = _state.update { it.copy(deviceName = value) }
-    fun updateHubUrl(value: String) = _state.update { it.copy(hubUrl = value) }
-    fun updateSyncCode(value: String) = _state.update { it.copy(syncCode = value) }
     fun updateDraft(value: String) = _state.update { it.copy(draft = value) }
     fun updateMusicQuery(value: String) = _state.update { it.copy(musicQuery = value) }
-    fun showSettings(show: Boolean) {
-        _state.update { it.copy(showSettings = show) }
-        if (show) refreshPersonSettings()
-    }
     fun setTemperatureUnitPreference(preference: TemperatureUnitPreference) {
         container.settings.temperatureUnitPreference = preference
         _state.update { it.copy(temperatureUnitPreference = preference) }
@@ -334,8 +349,75 @@ class LittleSpudViewModel(
     fun reportStatus(message: String, isError: Boolean = false) =
         _state.update { it.copy(statusText = message, statusIsError = isError) }
 
+    private var pairingPeopleJob: Job? = null
+
+    fun isLocalNetworkPermissionMissing(): Boolean {
+        val app = getApplication<Application>()
+        return Build.VERSION.SDK_INT >= 37 && app.applicationInfo.targetSdkVersion >= 37 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+    }
+
+    fun needsLocalNetworkPermissionForPairedSession(): Boolean {
+        val session = _state.value.session ?: return false
+        return !session.isDemo && (session.homeHubUrl.isNotBlank() || session.awayHubUrl.isBlank()) &&
+            isLocalNetworkPermissionMissing()
+    }
+
     fun applyPairingPayload(value: String) {
-        _state.update { it.copy(syncCode = value, statusText = "QR code captured.", statusIsError = false) }
+        val clean = value.trim()
+        val current = _state.value
+        if (current.session != null || current.isPairing) return
+        if (clean.isBlank()) {
+            reportStatus("QR scan did not return a pairing code.", isError = true)
+            return
+        }
+        pairingPeopleJob?.cancel()
+        val requestLocalNetwork = isLocalNetworkPermissionMissing() && container.api.pairingMayUseLocalNetwork(clean)
+        _state.update {
+            it.copy(
+                syncCode = clean, pairingPeople = emptyList(), pairingPersonId = "",
+                pairingPeopleLoading = true, pairingPeopleUnavailable = false, statusText = "", statusIsError = false,
+                pairingLocalNetworkPermissionPending = requestLocalNetwork, pairingLocalNetworkPermissionDenied = false,
+            )
+        }
+        if (!requestLocalNetwork) loadPairingPeople(clean)
+    }
+
+    fun completeLocalNetworkPermissionRequest(granted: Boolean) {
+        val snapshot = _state.value
+        if (snapshot.pairingLocalNetworkPermissionPending) {
+            _state.update { it.copy(pairingLocalNetworkPermissionPending = false, pairingLocalNetworkPermissionDenied = !granted) }
+            loadPairingPeople(snapshot.syncCode)
+        } else if (granted && snapshot.session != null) {
+            resume()
+        }
+    }
+
+    private fun loadPairingPeople(code: String) {
+        pairingPeopleJob = viewModelScope.launch {
+            try {
+                val people = container.api.fetchPairingPeople(code)
+                _state.update { if (it.syncCode == code) it.copy(pairingPeople = people, pairingPeopleLoading = false) else it }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _state.update { if (it.syncCode == code) it.copy(pairingPeopleLoading = false, pairingPeopleUnavailable = true) else it }
+            }
+        }
+    }
+
+    fun selectPairingPerson(id: String) = _state.update { it.copy(pairingPersonId = id) }
+
+    fun cancelPairingSetup() {
+        if (_state.value.isPairing) return
+        pairingPeopleJob?.cancel()
+        _state.update {
+            it.copy(
+                syncCode = "", pairingPeople = emptyList(), pairingPersonId = "",
+                pairingPeopleLoading = false, pairingPeopleUnavailable = false, statusText = "", statusIsError = false,
+                pairingLocalNetworkPermissionPending = false, pairingLocalNetworkPermissionDenied = false,
+            )
+        }
     }
 
     fun toggleVoiceInput() {
@@ -519,20 +601,28 @@ class LittleSpudViewModel(
 
     fun pair() {
         val snapshot = _state.value
-        if (snapshot.isPairing) return
+        if (snapshot.isPairing || snapshot.pairingLocalNetworkPermissionPending || snapshot.syncCode.isBlank() || snapshot.userName.isBlank()) return
         _state.update { it.copy(isPairing = true, statusText = "Pairing with Tater…", statusIsError = false) }
         viewModelScope.launch {
             try {
-                val session = container.api.pair(snapshot.userName, snapshot.deviceName, snapshot.hubUrl, snapshot.syncCode)
+                val session = container.api.pair(
+                    snapshot.userName, snapshot.deviceName, snapshot.hubUrl, snapshot.syncCode, snapshot.pairingPersonId,
+                )
+                pairingPeopleJob?.cancel()
                 container.secureStore.saveSession(session)
                 container.settings.userName = session.userName
                 _state.update {
                     it.copy(
                         session = session,
+                        taterTheme = TaterTheme.TATER,
+                        taterThemeAvailable = false, taterThemeWritable = false, taterThemeSaving = false, taterThemeError = "",
                         userName = session.userName,
                         deviceName = session.deviceName,
                         hubUrl = session.hubUrl,
                         syncCode = "",
+                        pairingPeople = emptyList(), pairingPersonId = "",
+                        pairingPeopleLoading = false, pairingPeopleUnavailable = false,
+                        pairingLocalNetworkPermissionPending = false, pairingLocalNetworkPermissionDenied = false,
                         isPairing = false,
                         hubConnected = true,
                         statusText = "Paired with ${session.hubName}.",
@@ -556,7 +646,7 @@ class LittleSpudViewModel(
             token = "little-spud-demo-token",
             userName = _state.value.userName.trim().ifBlank { "Demo User" },
             deviceName = _state.value.deviceName.trim().ifBlank { "Android device" },
-            nodeName = "Little Spud Demo",
+            nodeName = "Tater Demo",
             hubName = "Tater Demo",
             hubMode = "demo",
             assistantName = "Tater",
@@ -568,12 +658,15 @@ class LittleSpudViewModel(
         _state.update {
             it.copy(
                 session = session,
+                taterTheme = TaterTheme.TATER,
+                taterThemeAvailable = false, taterThemeWritable = false, taterThemeSaving = false, taterThemeError = "",
                 hubUrl = session.hubUrl,
                 hubConnected = true,
                 statusText = "Demo mode is ready.",
                 statusIsError = false,
+                home = demoHome(),
                 messages = if (it.messages.isEmpty()) listOf(
-                    LittleSpudMessage(role = LittleSpudRole.ASSISTANT, content = "Hi! I’m Tater. Little Spud for Android is ready to explore."),
+                    LittleSpudMessage(role = LittleSpudRole.ASSISTANT, content = "Hi! I’m Tater. This on-device demo is ready to explore."),
                 ) else it.messages,
             )
         }
@@ -581,36 +674,42 @@ class LittleSpudViewModel(
     }
 
     fun resume() {
+        foregroundActive = true
         val session = _state.value.session ?: return
+        refreshNotificationsFromStore()
         if (session.isDemo) {
             _state.update { it.copy(hubConnected = true, home = demoHome(), music = demoMusic()) }
             return
         }
         refreshFromHub(showStatus = false)
+        refreshTaterAppearance()
         startNotificationPoll()
         startRouteProbe()
         if (_state.value.activeLane == LittleSpudLane.MUSIC) {
             refreshMusic()
             startMusicStateSync()
-        } else if (_state.value.activeLane == LittleSpudLane.CAMERAS) {
-            refreshHome()
+        } else if (_state.value.activeLane == LittleSpudLane.HOME || _state.value.activeLane == LittleSpudLane.CAMERAS) {
+            refreshHome(quiet = true)
         }
         syncPushRegistration()
     }
 
     fun pauseForegroundWork() {
+        foregroundActive = false
         cancelPendingReopenMic()
         notificationPollJob?.cancel()
         notificationPollJob = null
         routeProbeJob?.cancel()
         routeProbeJob = null
+        appearanceJob?.cancel()
+        appearanceJob = null
         stopMusicStateSync()
         if (_state.value.isVoiceRecording || _state.value.isVoiceSubmitting) cancelVoiceInput()
         if (satChatSocket != null) stopSatChatMedia(closeSocket = true)
     }
 
     fun selectLane(lane: LittleSpudLane) {
-        _state.update { it.copy(activeLane = lane, showSettings = false) }
+        _state.update { it.copy(activeLane = lane) }
         if (lane != LittleSpudLane.MUSIC) stopMusicStateSync()
         when (lane) {
             LittleSpudLane.NOTIFICATIONS -> markNotificationsRead()
@@ -621,7 +720,7 @@ class LittleSpudViewModel(
             }
             LittleSpudLane.SAT_CHAT -> refreshSatChat()
             LittleSpudLane.CAMERAS -> refreshHome()
-            LittleSpudLane.CHAT -> Unit
+            LittleSpudLane.CHAT, LittleSpudLane.SETTINGS -> Unit
         }
     }
 
@@ -649,7 +748,7 @@ class LittleSpudViewModel(
                         it.copy(
                             personSettings = settings,
                             personLinkLoading = false,
-                            statusText = "Little Spud is linked to ${settings.linkedPersonName}.",
+                            statusText = "Tater is linked to ${settings.linkedPersonName}.",
                         )
                     }
                 }
@@ -1106,18 +1205,95 @@ class LittleSpudViewModel(
         return Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true)
     }
 
-    fun refreshHome(force: Boolean = false) {
+    fun refreshHomeWhileVisible() {
+        val current = _state.value
+        if (!foregroundActive || current.activeLane != LittleSpudLane.HOME ||
+            current.session?.isDemo != false || current.homeControlsInFlight.isNotEmpty()) return
+        refreshHome(quiet = true)
+    }
+
+    suspend fun serverSettings(
+        path: String = "",
+        query: Map<String, String> = emptyMap(),
+        action: org.json.JSONObject? = null,
+        sample: Pair<ByteArray, String>? = null,
+    ): org.json.JSONObject {
+        val session = _state.value.session?.takeUnless { it.isDemo }
+            ?: throw IllegalStateException("Pair with your Tater to manage server settings.")
+        return container.api.serverSettings(session, path, query, action, sample)
+    }
+
+    fun refreshTaterAppearance() {
+        val session = _state.value.session?.takeUnless { it.isDemo } ?: return
+        if (_state.value.taterThemeSaving || appearanceJob?.isActive == true) return
+        val revision = appearanceRevision
+        appearanceJob = viewModelScope.launch {
+            try {
+                val response = container.api.serverSettings(session, "")
+                if (revision != appearanceRevision || _state.value.session?.token != session.token) return@launch
+                val theme = TaterTheme.fromId(response.optString("webui_theme"))
+                _state.update { it.copy(taterTheme = theme ?: it.taterTheme,
+                    taterThemeAvailable = theme != null, taterThemeWritable = response.optBoolean("can_manage")) }
+                if (theme != null && appearanceCache.getString(session.pairedAt.toString(), null) != theme.id) {
+                    appearanceCache.edit().putString(session.pairedAt.toString(), theme.id).apply()
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the last known theme while offline. */ }
+        }
+    }
+
+    fun changeTaterTheme(theme: TaterTheme) {
+        val current = _state.value
+        val session = current.session ?: return
+        if (theme == current.taterTheme || !current.canChangeTaterTheme || current.taterThemeSaving) return
+        appearanceRevision++
+        _state.update { it.copy(taterThemeSaving = true, taterThemeError = "") }
+        viewModelScope.launch {
+            try {
+                val action = org.json.JSONObject().put("action", "theme").put("target", theme.id)
+                val response = container.api.serverSettings(session, "/action", action = action)
+                if (_state.value.session?.token != session.token) return@launch
+                val confirmed = TaterTheme.fromId(response.optString("webui_theme"))
+                    ?: throw IllegalStateException("Tater did not confirm the theme change.")
+                _state.update { it.copy(taterTheme = confirmed) }
+                appearanceCache.edit().putString(session.pairedAt.toString(), confirmed.id).apply()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (_state.value.session?.token == session.token) _state.update { it.copy(taterThemeError = friendlyError(e)) }
+            } finally {
+                if (_state.value.session?.token == session.token) _state.update { it.copy(taterThemeSaving = false) }
+            }
+        }
+    }
+
+    suspend fun serverVoicePreview(id: String): ByteArray {
+        val session = _state.value.session?.takeUnless { it.isDemo }
+            ?: throw IllegalStateException("Pair with your Tater to preview a saved voice sample.")
+        return container.api.serverVoicePreview(session, id)
+    }
+
+    fun refreshHome(force: Boolean = false, quiet: Boolean = false) {
         val session = _state.value.session ?: return
         if (session.isDemo) {
-            _state.update { it.copy(home = demoHome(), homeLoading = false, homeError = "") }
+            _state.update {
+                val home = when {
+                    it.home.rooms.isEmpty() -> demoHome()
+                    force -> it.home.copy(generatedAt = System.currentTimeMillis())
+                    else -> it.home
+                }
+                it.copy(home = home, homeLoading = false, homeError = "")
+            }
             return
         }
         if (homeJob?.isActive == true) return
-        _state.update { it.copy(homeLoading = true, homeError = if (force) "" else it.homeError) }
+        _state.update { it.copy(homeLoading = !quiet || it.home.rooms.isEmpty(), homeError = if (force) "" else it.homeError) }
         homeJob = viewModelScope.launch {
             try {
                 val home = container.api.fetchHome(session, force)
-                _state.update { it.copy(home = home, homeLoading = false, homeError = "") }
+                _state.update {
+                    if (it.homeControlsInFlight.isNotEmpty() || home.generatedAt < it.home.generatedAt) it.copy(homeLoading = false)
+                    else it.copy(home = home, homeLoading = false, homeError = "")
+                }
             } catch (error: Throwable) {
                 _state.update { it.copy(homeLoading = false, homeError = friendlyError(error)) }
             }
@@ -1131,6 +1307,7 @@ class LittleSpudViewModel(
         value: Double? = null,
         mode: String? = null,
         temperatureUnit: String? = null,
+        rgbColor: HomeLightColor? = null,
     ) {
         val session = _state.value.session ?: return
         if (!category.supports(action)) {
@@ -1141,23 +1318,73 @@ class LittleSpudViewModel(
         if (key in _state.value.homeControlsInFlight) return
         if (session.isDemo) {
             val updatedRooms = _state.value.home.rooms.map { room ->
-                if (room.id != roomId) room else room.copy(categories = room.categories.map { item ->
-                    if (item.id != category.id) item else item.copy(state = when (action) {
-                        "turn_on" -> "on"; "turn_off" -> "off"; else -> item.state
-                    }, brightness = if (action == "set_brightness") value else item.brightness,
-                        targetTemperature = if (action == "set_temperature") value else item.targetTemperature,
-                        temperatureUnit = if (action == "set_temperature" && !temperatureUnit.isNullOrBlank()) temperatureUnit else item.temperatureUnit,
-                        hvacMode = if (action == "set_hvac_mode") mode.orEmpty() else item.hvacMode)
-                })
+                if (room.id != roomId) room else room.copy(
+                    summary = if (category.id == "garage_door" && action in listOf("open", "close"))
+                        listOf(if (action == "open") "Garage door open" else "Garage door closed") else room.summary,
+                    categories = room.categories.map { item ->
+                        val compatibleCount = when (action) {
+                            "set_color" -> item.colorLightCount
+                            "set_color_temperature" -> item.whiteLightCount
+                            else -> 0
+                        }
+                        val appearanceOnCount = maxOf(
+                            item.onCount ?: if (item.state == "on") item.count else 0,
+                            compatibleCount,
+                        )
+                        if (item.id != category.id) item else item.copy(
+                            state = when (action) {
+                                "turn_on" -> "on"
+                                "turn_off" -> "off"
+                                "open" -> "open"
+                                "close" -> "closed"
+                                "set_color", "set_color_temperature" -> if (appearanceOnCount == item.count) "on" else "mixed"
+                                else -> item.state
+                            },
+                            summary = when (action) {
+                                "open" -> "Open"
+                                "close" -> "Closed"
+                                "set_color", "set_color_temperature" -> if (item.count == 1) "On" else "$appearanceOnCount of ${item.count} on"
+                                else -> item.summary
+                            },
+                            openCount = when (action) {
+                                "open" -> item.count
+                                "close" -> 0
+                                else -> item.openCount
+                            },
+                            onCount = when (action) {
+                                "turn_on" -> item.count
+                                "turn_off" -> 0
+                                "set_color", "set_color_temperature" -> appearanceOnCount
+                                else -> item.onCount
+                            },
+                            brightness = if (action == "set_brightness") value else item.brightness,
+                            rgbColor = when (action) {
+                                "set_color" -> rgbColor
+                                "set_color_temperature" -> null
+                                else -> item.rgbColor
+                            },
+                            colorTempKelvin = when (action) {
+                                "set_color_temperature" -> value?.toInt()
+                                "set_color" -> null
+                                else -> item.colorTempKelvin
+                            },
+                            targetTemperature = if (action == "set_temperature") value else item.targetTemperature,
+                            temperatureUnit = if (action == "set_temperature" && !temperatureUnit.isNullOrBlank()) temperatureUnit else item.temperatureUnit,
+                            hvacMode = if (action == "set_hvac_mode") mode.orEmpty() else item.hvacMode,
+                        )
+                    },
+                )
             }
-            _state.update { it.copy(home = it.home.copy(rooms = updatedRooms)) }
+            _state.update { it.copy(home = it.home.copy(rooms = updatedRooms, generatedAt = System.currentTimeMillis())) }
             haptic(); return
         }
         _state.update { it.copy(homeControlsInFlight = it.homeControlsInFlight + key, homeError = "") }
         viewModelScope.launch {
             try {
-                val home = container.api.controlHome(session, roomId, category.id, action, value, mode, temperatureUnit)
-                _state.update { it.copy(home = home, homeControlsInFlight = it.homeControlsInFlight - key) }
+                val home = container.api.controlHome(session, roomId, category.id, action, value, mode, temperatureUnit, rgbColor)
+                _state.update {
+                    it.copy(home = home.copy(brief = home.brief ?: it.home.brief), homeControlsInFlight = it.homeControlsInFlight - key)
+                }
                 haptic()
             } catch (error: Throwable) {
                 _state.update { it.copy(homeControlsInFlight = it.homeControlsInFlight - key, homeError = friendlyError(error)) }
@@ -1702,8 +1929,7 @@ class LittleSpudViewModel(
                         refresh = false,
                     )
                 }.onSuccess { music ->
-                    if (_state.value.activeLane == LittleSpudLane.MUSIC &&
-                        !_state.value.musicLoading &&
+                    if (_state.value.activeLane == LittleSpudLane.MUSIC && !_state.value.musicLoading &&
                         _state.value.session?.token == latestSession.token
                     ) {
                         _state.update { latest ->
@@ -1775,22 +2001,14 @@ class LittleSpudViewModel(
         viewModelScope.launch { runCatching { container.api.updatePushRegistration(session, null, false) } }
     }
 
-    fun markNotificationsRead() {
-        container.settings.notificationUnreadCount = 0
-        _state.update { it.copy(notificationUnreadCount = 0) }
-    }
+    private fun isViewingNotifications(): Boolean =
+        foregroundActive && _state.value.activeLane == LittleSpudLane.NOTIFICATIONS
 
-    private fun refreshNotificationsFromStore() {
-        val notifications = container.messageStore.loadNotifications()
-        val viewingNotifications = _state.value.activeLane == LittleSpudLane.NOTIFICATIONS
-        val unread = if (viewingNotifications) 0 else container.settings.notificationUnreadCount
-        if (viewingNotifications) container.settings.notificationUnreadCount = 0
-        _state.update {
-            it.copy(
-                notifications = notifications,
-                notificationUnreadCount = unread,
-            )
-        }
+    fun markNotificationsRead() = refreshNotificationsFromStore(markRead = true)
+
+    private fun refreshNotificationsFromStore(markRead: Boolean = isViewingNotifications()) {
+        val notifications = container.messageStore.loadNotifications(markRead = markRead)
+        _state.update { it.copy(notifications = notifications) }
     }
 
     fun disconnect() {
@@ -1812,7 +2030,7 @@ class LittleSpudViewModel(
             notificationsEnabled = container.settings.notificationsEnabled,
             ttsEnabled = container.settings.ttsEnabled,
             temperatureUnitPreference = container.settings.temperatureUnitPreference,
-            statusText = "Little Spud forgot this pairing.",
+            statusText = "Tater forgot this pairing.",
         )
         if (session != null && !session.isDemo) viewModelScope.launch { runCatching { container.api.forgetPairing(session) } }
     }
@@ -1855,8 +2073,9 @@ class LittleSpudViewModel(
     private suspend fun reconcileAwarenessNotifications(session: LittleSpudSession) {
         val now = System.currentTimeMillis()
         if (now - lastNotificationReconcileAt < 60_000) return
-        val eventIds = _state.value.notifications.mapNotNull { it.awarenessEventId }.distinct().sorted()
-        val legacyNotifications = _state.value.notifications.mapNotNull { message ->
+        val checkedNotifications = _state.value.notifications
+        val eventIds = checkedNotifications.mapNotNull { it.awarenessEventId }.distinct().sorted()
+        val legacyNotifications = checkedNotifications.mapNotNull { message ->
             if (message.awarenessEventId != null) return@mapNotNull null
             val title = message.notificationTitle.orEmpty().trim()
             val body = message.notificationBody.orEmpty().trim()
@@ -1880,17 +2099,14 @@ class LittleSpudViewModel(
             return
         }
         val (activeEventIds, missingNotificationIds) = result
-        val current = _state.value.notifications
-        val retained = current.filter { message ->
-            message.awarenessEventId?.let(activeEventIds::contains)
-                ?: !missingNotificationIds.contains(message.id)
-        }
-        if (retained.size == current.size) return
-        Log.i("LittleSpud", "Removed ${current.size - retained.size} stale Awareness notification(s)")
-        container.messageStore.saveNotifications(retained)
-        val unread = _state.value.notificationUnreadCount.coerceAtMost(retained.size)
-        container.settings.notificationUnreadCount = unread
-        _state.update { it.copy(notifications = retained, notificationUnreadCount = unread) }
+        val removedIds = checkedNotifications.filter { message ->
+            message.awarenessEventId?.let { it !in activeEventIds }
+                ?: missingNotificationIds.contains(message.id)
+        }.mapTo(mutableSetOf()) { it.id }
+        if (removedIds.isEmpty()) return
+        Log.i("LittleSpud", "Removing ${removedIds.size} stale Awareness notification(s)")
+        container.messageStore.removeNotifications(removedIds)
+        refreshNotificationsFromStore()
     }
 
     private fun startNotificationPoll() {
@@ -1927,11 +2143,8 @@ class LittleSpudViewModel(
             notificationSource = notification.source,
             notificationSourceEventId = notification.sourceEventId,
         )
-        val added = container.messageStore.appendNotification(local)
-        if (!added) return
-        val unread = if (_state.value.activeLane == LittleSpudLane.NOTIFICATIONS) 0 else _state.value.notificationUnreadCount + 1
-        container.settings.notificationUnreadCount = unread
-        _state.update { it.copy(notifications = (it.notifications + local).distinctBy { message -> message.id }.sortedBy { message -> message.createdAt }, notificationUnreadCount = unread) }
+        val retained = container.messageStore.appendNotification(local, markUnread = !isViewingNotifications()) ?: return
+        _state.update { it.copy(notifications = retained) }
     }
 
     private fun scheduleNotificationAck(notification: HubNotification, session: LittleSpudSession) {
@@ -1949,6 +2162,7 @@ class LittleSpudViewModel(
             while (isActive) {
                 delay(30_000)
                 refreshFromHub(showStatus = false)
+                refreshTaterAppearance()
             }
         }
     }
@@ -2042,22 +2256,38 @@ class LittleSpudViewModel(
             com.tatertotterson.littlespud.android.model.HomeRoom(
                 "living-room", "Living Room", 4, listOf("2 lights on", "72°F"),
                 listOf(
-                    HomeCategory("light", "Lights", 3, "mixed", "2 of 3 on", "power_brightness", listOf("turn_on", "turn_off", "set_brightness"), true, false, true, 68.0, onCount = 2),
+                    HomeCategory("light", "Lights", 3, "mixed", "2 of 3 on", "light", listOf("turn_on", "turn_off", "set_brightness", "set_color", "set_color_temperature"), true, false, true, 68.0, onCount = 2, colorLightCount = 1, whiteLightCount = 2, colorTempKelvin = 3000),
                     HomeCategory("temperature", "Temperature", 1, "72", "72°F", "read_only", emptyList(), false, true, false, null, currentTemperature = 72.0),
                 ),
             ),
             com.tatertotterson.littlespud.android.model.HomeRoom(
-                "office", "Office", 2, listOf("All quiet"),
-                listOf(HomeCategory("switch", "Desk", 1, "off", "Off", "power", listOf("turn_on", "turn_off"), true, false, false, null)),
+                "office", "Office", 3, listOf("Fan on", "43% humidity"),
+                listOf(
+                    HomeCategory("switch", "Desk", 1, "off", "Off", "power", listOf("turn_on", "turn_off"), true, false, false, null),
+                    HomeCategory("fan", "Fans", 1, "on", "On", "power", listOf("turn_on", "turn_off"), true, false, false, null),
+                    HomeCategory("humidity", "Humidity", 1, "43", "43%", "read_only", emptyList(), false, true, false, null),
+                ),
+            ),
+            com.tatertotterson.littlespud.android.model.HomeRoom(
+                "garage", "Garage", 1, listOf("Garage door open"),
+                listOf(HomeCategory("garage_door", "Garage Doors", 1, "open", "Open", "cover", listOf("open", "close"), true, false, false, null)),
             ),
         ),
         generatedAt = System.currentTimeMillis(),
+        brief = HomeBrief(
+            text = "It’s clear and 63°F outside, with rain likely after 4 PM. The porch camera caught a delivery this morning.",
+            updatedAt = System.currentTimeMillis() - 8 * 60_000,
+            sections = listOf(
+                HomeBriefSection("environment", "Weather", "Clear through early afternoon, then light rain."),
+                HomeBriefSection("awareness", "Awareness", "A porch delivery at 8:42 AM; the driveway has been quiet."),
+            ),
+        ),
     )
 
     private fun demoMusic(query: String = ""): MusicSnapshot {
         val tracks = listOf(
             MusicTrack("demo-1", "Morning on the Farm", "Tater & The Sprouts", "", "Homegrown", "Indie", 218.0, "3:38", "demo", ""),
-            MusicTrack("demo-2", "Signals in the Soil", "Little Spud", "", "Root System", "Electronic", 244.0, "4:04", "demo", ""),
+            MusicTrack("demo-2", "Signals in the Soil", "Tater", "", "Root System", "Electronic", 244.0, "4:04", "demo", ""),
             MusicTrack("demo-3", "Lantern Kitchen", "The Satellites", "", "Rooms", "Ambient", 196.0, "3:16", "demo", ""),
         ).filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
         val local = com.tatertotterson.littlespud.android.model.MusicTarget("little_spud:local", "This Android device", "local")
@@ -2075,8 +2305,8 @@ class LittleSpudViewModel(
     }
 
     private fun friendlyError(error: Throwable): String = when (error) {
-        is SpudLinkException -> error.message ?: "Little Spud could not complete that request."
-        else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Little Spud could not complete that request."
+        is SpudLinkException -> error.message ?: "Tater could not complete that request."
+        else -> error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Tater could not complete that request."
     }
 
     override fun onCleared() {

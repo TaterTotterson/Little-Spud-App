@@ -2,16 +2,54 @@ import Foundation
 import SwiftUI
 
 enum AppTheme {
-    static let background = Color(red: 0.02, green: 0.02, blue: 0.025)
-    static let panel = Color(red: 0.07, green: 0.07, blue: 0.078)
-    static let panelRaised = Color(red: 0.105, green: 0.105, blue: 0.115)
-    static let line = Color.white.opacity(0.12)
-    static let text = Color(red: 0.97, green: 0.95, blue: 0.91)
-    static let muted = Color(red: 0.68, green: 0.63, blue: 0.59)
-    static let accent = Color(red: 1.0, green: 0.42, blue: 0.0)
-    static let accent2 = Color(red: 1.0, green: 0.61, blue: 0.14)
-    static let green = Color(red: 0.35, green: 0.85, blue: 0.6)
-    static let danger = Color(red: 0.96, green: 0.43, blue: 0.37)
+    static func font(_ size: CGFloat) -> Font {
+        .custom("TrebuchetMS", size: size)
+    }
+}
+
+enum TaterTheme: String, CaseIterable, Identifiable {
+    case tater, light = "tater-light", blueberry, mint, grape, strawberry
+    var id: String { rawValue }
+    var title: String { self == .light ? "Tater Light" : rawValue.capitalized }
+    var isLight: Bool { self == .light }
+    var palette: TaterPalette {
+        switch self {
+        case .tater: return .init(background: 0x111213, soft: 0x151617, panel: 0x1A1B1D, raised: 0x202225, strong: 0x26292D, line: 0x2A2C30, text: 0xF1EEE8, muted: 0xA8A096, accent: 0xD65A1F, highlight: 0xF08345)
+        case .light: return .init(background: 0xF5F3EF, soft: 0xEEECE7, panel: 0xFFFFFF, raised: 0xF7F6F3, strong: 0xEEECE7, line: 0xDDD8D0, text: 0x292622, muted: 0x6D665D, accent: 0xAE4316, highlight: 0xAE4316, green: 0x277348, danger: 0xB93445, onAccent: 0xFFFFFF, isLight: true)
+        case .blueberry: return .init(background: 0x0B1019, soft: 0x101824, panel: 0x151D29, raised: 0x1B2635, strong: 0x223246, line: 0x29394E, text: 0xEDF5FF, muted: 0x9CABBF, accent: 0x4285F4, highlight: 0x70B7FF, onAccent: 0x0B1019)
+        case .mint: return .init(background: 0x0A1210, soft: 0x101B18, panel: 0x14201C, raised: 0x182923, strong: 0x20352E, line: 0x29443A, text: 0xEDF8F4, muted: 0x97AAA3, accent: 0x32B58D, highlight: 0x67D6B1, onAccent: 0x0A1210)
+        case .grape: return .init(background: 0x120E19, soft: 0x1A1423, panel: 0x21192C, raised: 0x292036, strong: 0x352944, line: 0x47385A, text: 0xF6F0FF, muted: 0xAEA0BD, accent: 0x9B6CF4, highlight: 0xC18AFF, onAccent: 0x120E19)
+        case .strawberry: return .init(background: 0x160E13, soft: 0x21151C, panel: 0x281A22, raised: 0x30202A, strong: 0x3E2935, line: 0x533746, text: 0xFFF1F6, muted: 0xB8A0AA, accent: 0xE75F91, highlight: 0xFF8FB6, onAccent: 0x160E13)
+        }
+    }
+}
+
+struct TaterPalette: Equatable {
+    let background, backgroundSoft, panel, panelRaised, panelStrong, line, text, muted, accent, accent2, green, danger, onAccent: Color
+    let isLight: Bool
+
+    init(background: UInt32, soft: UInt32, panel: UInt32, raised: UInt32, strong: UInt32, line: UInt32,
+         text: UInt32, muted: UInt32, accent: UInt32, highlight: UInt32, green: UInt32 = 0x4FD18C,
+         danger: UInt32 = 0xFF5C5C, onAccent: UInt32 = 0x211207, isLight: Bool = false) {
+        func rgb(_ hex: UInt32) -> Color {
+            Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+        }
+        self.background = rgb(background); backgroundSoft = rgb(soft); self.panel = rgb(panel)
+        panelRaised = rgb(raised); panelStrong = rgb(strong); self.line = rgb(line)
+        self.text = rgb(text); self.muted = rgb(muted); self.accent = rgb(accent); accent2 = rgb(highlight)
+        self.green = rgb(green); self.danger = rgb(danger); self.onAccent = rgb(onAccent); self.isLight = isLight
+    }
+}
+
+private struct TaterPaletteKey: EnvironmentKey {
+    static let defaultValue = TaterTheme.tater.palette
+}
+
+extension EnvironmentValues {
+    var taterPalette: TaterPalette {
+        get { self[TaterPaletteKey.self] }
+        set { self[TaterPaletteKey.self] = newValue }
+    }
 }
 
 enum LittleSpudRole: String, Codable {
@@ -33,6 +71,7 @@ enum LittleSpudLane: String, Codable {
     case music
     case satChat
     case cameras
+    case settings
 }
 
 struct LittleSpudSatChatParticipant: Identifiable, Equatable {
@@ -257,6 +296,7 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
     var notificationPriority: String?
     var notificationSource: String?
     var notificationSourceEventID: String?
+    var notificationUnread: Bool
 
     init(
         id: String,
@@ -269,7 +309,8 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
         notificationBody: String? = nil,
         notificationPriority: String? = nil,
         notificationSource: String? = nil,
-        notificationSourceEventID: String? = nil
+        notificationSourceEventID: String? = nil,
+        notificationUnread: Bool = false
     ) {
         self.id = id
         self.role = role
@@ -282,6 +323,7 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
         self.notificationPriority = notificationPriority
         self.notificationSource = notificationSource
         self.notificationSourceEventID = notificationSourceEventID
+        self.notificationUnread = notificationUnread
     }
 
     enum CodingKeys: String, CodingKey {
@@ -296,6 +338,7 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
         case notificationPriority
         case notificationSource
         case notificationSourceEventID
+        case notificationUnread
     }
 
     init(from decoder: Decoder) throws {
@@ -311,6 +354,7 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
         notificationPriority = try container.decodeIfPresent(String.self, forKey: .notificationPriority)
         notificationSource = try container.decodeIfPresent(String.self, forKey: .notificationSource)
         notificationSourceEventID = try container.decodeIfPresent(String.self, forKey: .notificationSourceEventID)
+        notificationUnread = try container.decodeIfPresent(Bool.self, forKey: .notificationUnread) ?? false
     }
 
     var awarenessEventID: String? {
@@ -375,7 +419,34 @@ struct LittleSpudMessage: Codable, Identifiable, Equatable {
         case .assistant:
             return kind == "tool_notice" ? "Tater" : "Tater"
         case .system:
-            return "Little Spud"
+            return "Tater"
+        }
+    }
+}
+
+enum LittleSpudNotificationInbox {
+    static func retainingRecent(_ notifications: [LittleSpudMessage]) -> [LittleSpudMessage] {
+        let sorted = notifications.sorted {
+            if $0.createdAt == $1.createdAt { return $0.id < $1.id }
+            return $0.createdAt < $1.createdAt
+        }
+        return Array(sorted.suffix(120))
+    }
+
+    static func admitting(_ notification: LittleSpudMessage, into inbox: [LittleSpudMessage]) -> [LittleSpudMessage]? {
+        guard !inbox.contains(where: {
+            $0.id == notification.id || ($0.kind == "notification" && $0.content == notification.content)
+        }) else { return nil }
+        let retained = retainingRecent(inbox + [notification])
+        // A stale delivery can be older than every retained row. Don't count or publish it.
+        return retained.contains(where: { $0.id == notification.id }) ? retained : nil
+    }
+
+    static func markingRead(_ inbox: [LittleSpudMessage]) -> [LittleSpudMessage] {
+        inbox.map { notification in
+            var read = notification
+            read.notificationUnread = false
+            return read
         }
     }
 }
@@ -434,8 +505,26 @@ struct HubNotification {
 struct LittleSpudHomeSnapshot: Equatable {
     var rooms: [LittleSpudHomeRoom]
     var generatedAt: Date
+    var brief: LittleSpudHomeBrief? = nil
+    var cacheAgeSeconds: Double = 0
 
     static let empty = LittleSpudHomeSnapshot(rooms: [], generatedAt: .distantPast)
+
+    var readingsUpdatedAt: Date {
+        generatedAt.addingTimeInterval(-cacheAgeSeconds)
+    }
+}
+
+struct LittleSpudHomeBrief: Equatable {
+    var text: String
+    var updatedAt: Date?
+    var sections: [LittleSpudHomeBriefSection]
+}
+
+struct LittleSpudHomeBriefSection: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var text: String
 }
 
 struct LittleSpudHomeRoom: Identifiable, Equatable {
@@ -463,6 +552,22 @@ struct LittleSpudCameraPreview: Identifiable, Equatable {
     var label: String
 }
 
+struct LittleSpudLightColor: Equatable {
+    let red: Int
+    let green: Int
+    let blue: Int
+
+    var channels: [Int] { [red, green, blue] }
+}
+
+extension LittleSpudLightColor {
+    init?(channels: [Int]) {
+        guard channels.count == 3, channels.allSatisfy({ (0...255).contains($0) }),
+              channels.contains(where: { $0 > 0 }) else { return nil }
+        self.init(red: channels[0], green: channels[1], blue: channels[2])
+    }
+}
+
 struct LittleSpudHomeCategory: Identifiable, Equatable {
     var id: String
     var name: String
@@ -486,6 +591,12 @@ struct LittleSpudHomeCategory: Identifiable, Equatable {
     var maximumTemperature: Double? = nil
     var temperatureStep: Double? = nil
     var cameraPreviews: [LittleSpudCameraPreview] = []
+    var colorLightCount: Int = 0
+    var rgbColor: LittleSpudLightColor? = nil
+    var whiteLightCount: Int = 0
+    var minColorTempKelvin: Int = 2700
+    var maxColorTempKelvin: Int = 6500
+    var colorTempKelvin: Int? = nil
 
     func supports(_ action: String) -> Bool {
         availableActions.contains(action)
